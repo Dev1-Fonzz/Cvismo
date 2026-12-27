@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1000" viewBox="0 0 900 1000" font-family="sans-serif">
+<rect width="900" height="1000" fill="#fff"/>
+<text x="450" y="40" font-size="24" fill="#14202e" text-anchor="middle" font-weight="bold">Cvismo: pendawaian ESP32 ke nRF24L01+PA+LNA</text>
+<rect x="40" y="70" width="250" height="620" rx="12" fill="#1f3a5f"/>
+<text x="165.0" y="104" fill="#fff" font-size="24" font-weight="bold" text-anchor="middle">ESP32</text>
+<text x="165.0" y="128" fill="#dbe6f3" font-size="16" text-anchor="middle">DevKit 30/38 pin</text>
+<rect x="610" y="70" width="250" height="620" rx="12" fill="#2f5d46"/>
+<text x="735.0" y="104" fill="#fff" font-size="24" font-weight="bold" text-anchor="middle">nRF24L01</text>
+<text x="735.0" y="128" fill="#dbe6f3" font-size="16" text-anchor="middle">+PA+LNA</text>
+<polyline points="290,170 610,170" fill="none" stroke="#7b2fbf" stroke-width="5" />
+<text x="278" y="176" font-size="18" fill="#fff" text-anchor="end" font-weight="bold">GPIO4</text>
+<text x="622" y="176" font-size="18" fill="#fff" text-anchor="start" font-weight="bold">CE (pin 3)</text>
+<polyline points="290,240 610,240" fill="none" stroke="#f5820d" stroke-width="5" />
+<text x="278" y="246" font-size="18" fill="#fff" text-anchor="end" font-weight="bold">GPIO5</text>
+<text x="622" y="246" font-size="18" fill="#fff" text-anchor="start" font-weight="bold">CSN (pin 4)</text>
+<polyline points="290,310 610,310" fill="none" stroke="#c9a400" stroke-width="5" />
+<text x="278" y="316" font-size="18" fill="#fff" text-anchor="end" font-weight="bold">GPIO18</text>
+<text x="622" y="316" font-size="18" fill="#fff" text-anchor="start" font-weight="bold">SCK (pin 5)</text>
+<polyline points="290,380 610,380" fill="none" stroke="#0b6bcb" stroke-width="5" />
+<text x="278" y="386" font-size="18" fill="#fff" text-anchor="end" font-weight="bold">GPIO23</text>
+<text x="622" y="386" font-size="18" fill="#fff" text-anchor="start" font-weight="bold">MOSI (pin 6)</text>
+<polyline points="290,450 610,450" fill="none" stroke="#12a150" stroke-width="5" />
+<text x="278" y="456" font-size="18" fill="#fff" text-anchor="end" font-weight="bold">GPIO19</text>
+<text x="622" y="456" font-size="18" fill="#fff" text-anchor="start" font-weight="bold">MISO (pin 7)</text>
+<text x="622" y="526" font-size="18" fill="#fff" text-anchor="start" font-weight="normal">IRQ (pin 8): kosong</text>
+<rect x="350" y="720" width="200" height="90" rx="12" fill="#8a3b3b"/>
+<text x="450.0" y="754" fill="#fff" font-size="24" font-weight="bold" text-anchor="middle">Regulator 3.3 V</text>
+<text x="450.0" y="778" fill="#dbe6f3" font-size="16" text-anchor="middle">AMS1117-3.3</text>
+<text x="278" y="606" font-size="18" fill="#fff" text-anchor="end" font-weight="bold">VIN (5 V)</text>
+<polyline points="290,600 330,600 330,765 350,765" fill="none" stroke="#e02424" stroke-width="5" />
+<text x="338" y="585" font-size="18" fill="#e02424" text-anchor="start" font-weight="bold">5 V</text>
+<text x="622" y="606" font-size="18" fill="#fff" text-anchor="start" font-weight="bold">VCC (pin 2)</text>
+<polyline points="550,765 580,765 580,600 610,600" fill="none" stroke="#e07a24" stroke-width="5" />
+<text x="520" y="585" font-size="18" fill="#c05e10" text-anchor="start" font-weight="bold">3.3 V</text>
+<text x="278" y="666" font-size="18" fill="#fff" text-anchor="end" font-weight="bold">GND</text>
+<text x="622" y="666" font-size="18" fill="#fff" text-anchor="start" font-weight="bold">GND (pin 1)</text>
+<polyline points="290,660 610,660" fill="none" stroke="#111" stroke-width="5" />
+<polyline points="450,660 450,720" fill="none" stroke="#111" stroke-width="5" />
+<polyline points="580,640 580,720 680,720 680,745" fill="none" stroke="#e07a24" stroke-width="5" stroke-dasharray="8 5"/>
+<path d="M655 748H705M655 764H705" stroke="#111" stroke-width="6"/>
+<polyline points="680,764 680,795" fill="none" stroke="#111" stroke-width="5" />
+<path d="M655 798H705M665 808H695M674 818H686" stroke="#111" stroke-width="4"/>
+<text x="715" y="813" font-size="18" fill="#14202e" text-anchor="start" font-weight="normal">(-) ke GND</text>
+<text x="715" y="752" font-size="18" fill="#14202e" text-anchor="start" font-weight="normal">10-100 uF</text>
+<text x="715" y="776" font-size="18" fill="#14202e" text-anchor="start" font-weight="normal">(+) ke VCC</text>
+<text x="40" y="860" font-size="20" fill="#14202e" text-anchor="start" font-weight="bold">Penting</text>
+<text x="40" y="890" font-size="17" fill="#14202e" text-anchor="start" font-weight="normal">- VCC modul nRF24 kosong: 3.3 V sahaja. Jangan sambung 5 V.</text>
+<text x="40" y="914" font-size="17" fill="#14202e" text-anchor="start" font-weight="normal">- Guna papan adapter nRF24 (ada regulator)? VCC adapter terus ke VIN 5 V.</text>
+<text x="40" y="938" font-size="17" fill="#14202e" text-anchor="start" font-weight="normal">- Pasang kapasitor rapat pada pin VCC dan GND modul.</text>
+<text x="40" y="962" font-size="17" fill="#14202e" text-anchor="start" font-weight="normal">- Pasang antena sebelum hidupkan (termasuk ESP32-WROOM-32U).</text>
+<text x="40" y="986" font-size="17" fill="#14202e" text-anchor="start" font-weight="normal">- Gateway dan setiap nod guna pendawaian sama. Tanpa nod, nRF24 tidak perlu.</text>
+</svg>
