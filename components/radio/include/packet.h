@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* 32-byte node report. Portable C; the MAC function is injected. */
 #pragma once
 #include <stdbool.h>
@@ -13,6 +14,7 @@ typedef struct {
     int16_t motion_x1000, atten_x10;
     uint8_t bpm_x4, conf_pct;
     int8_t rssi;
+    uint8_t fps, retries, failed;   /* link health: CSI rate, last retries, total send failures */
 } pkt_report_t;
 
 typedef void (*pkt_mac_fn)(const uint8_t *data, size_t len, uint8_t out[32]);

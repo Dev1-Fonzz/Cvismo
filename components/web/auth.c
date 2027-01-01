@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <stdio.h>
 #include <string.h>
 #include "web_internal.h"
@@ -21,7 +22,10 @@ bool auth_ok(httpd_req_t *req)
     size_t len = sizeof(value);
     if (!s_token[0] || esp_timer_get_time() > s_expires) return false;
     if (httpd_req_get_cookie_val(req, "sid", value, &len) != ESP_OK) return false;
-    return strlen(value) == 32 && memcmp(value, s_token, 32) == 0;
+    if (strlen(value) != 32) return false;
+    unsigned diff = 0;                        /* same time wherever the mismatch is */
+    for (int i = 0; i < 32; i++) diff |= (unsigned char)(value[i] ^ s_token[i]);
+    return diff == 0;
 }
 
 esp_err_t auth_login(httpd_req_t *req)

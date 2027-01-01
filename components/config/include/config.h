@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -23,6 +24,8 @@ void config_init(void);
 const cv_config_t *config_get(void);
 esp_err_t config_provision(uint8_t role, uint8_t node_id, const char *ssid,
                            const char *wifi_pass, const char *admin_pass);
+/* Change only the Wi-Fi credentials; the admin password is kept. */
+esp_err_t config_set_wifi(const char *ssid, const char *wifi_pass);
 bool config_check_password(const char *password);
 void config_factory_reset(void);
 /* Blob storage in the "store" partition (floor plan, training, baseline). */

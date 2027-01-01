@@ -1,17 +1,34 @@
+/* SPDX-License-Identifier: MIT */
 #include <stdlib.h>
 #include <string.h>
 #include "web.h"
 #include "web_internal.h"
+#include "config.h"
+#include "env.h"
 
 #define ASSET(sym, file) \
     extern const char sym##_start[] asm("_binary_" file "_start"); \
     extern const char sym##_end[] asm("_binary_" file "_end");
-ASSET(html, "index_html")
-ASSET(css, "style_css")
-ASSET(js, "app_js")
-ASSET(scene, "scene_js")
+/* Every embedded page file: symbol, embedded name, path, type. */
+#define JS "application/javascript"
+#define ASSETS(X) \
+    X(html,     "index_html",   "/",             "text/html; charset=utf-8") \
+    X(css,      "style_css",    "/style.css",    "text/css") \
+    X(i18n,     "i18n_js",      "/i18n.js",      JS) \
+    X(analysis, "analysis_js",  "/analysis.js",  JS) \
+    X(charts,   "charts_js",    "/charts.js",    JS) \
+    X(model,    "model_js",     "/model.js",     JS) \
+    X(app,      "app_js",       "/app.js",       JS) \
+    X(views,    "views_js",     "/views.js",     JS) \
+    X(sessions, "sessions_js",  "/sessions.js",  JS) \
+    X(lab,      "lab_js",       "/lab.js",       JS) \
+    X(sandbox,  "sandbox_js",   "/sandbox.js",   JS) \
+    X(boot,     "boot_js",      "/boot.js",      JS)
 
-typedef struct { const char *start, *end, *type; } asset_t;
+#define DECLARE(sym, file, path, type) ASSET(sym, file)
+ASSETS(DECLARE)
+
+typedef struct { const char *start, *end, *path, *type; } asset_t;
 
 static esp_err_t serve(httpd_req_t *req)
 {
@@ -22,6 +39,15 @@ static esp_err_t serve(httpd_req_t *req)
     httpd_resp_set_hdr(req, "Content-Security-Policy", "default-src 'self'; frame-ancestors 'self'");
     /* EMBED_TXTFILES appends a NUL byte. */
     return httpd_resp_send(req, a->start, a->end - a->start - 1);
+}
+
+/* Phones probe odd addresses after joining the setup AP; send them to the form. */
+static esp_err_t to_setup(httpd_req_t *req, httpd_err_code_t err)
+{
+    if (config_get()->provisioned) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, NULL);
+    httpd_resp_set_status(req, "302 Found");
+    httpd_resp_set_hdr(req, "Location", "http://192.168.4.1/");
+    return httpd_resp_send(req, NULL, 0);
 }
 
 cJSON *web_read_json(httpd_req_t *req, int max_len)
@@ -40,7 +66,7 @@ cJSON *web_read_json(httpd_req_t *req, int max_len)
         got += r;
     }
     buf[len] = 0;
-    cJSON *json = cJSON_Parse(buf);
+    cJSON *json = json_shallow(buf) ? cJSON_Parse(buf) : NULL;
     free(buf);
     return json;
 }
@@ -67,22 +93,20 @@ esp_err_t web_error(httpd_req_t *req, const char *status, const char *message)
 
 void web_start(void)
 {
-    static asset_t assets[4];
-    assets[0] = (asset_t){ html_start, html_end, "text/html; charset=utf-8" };
-    assets[1] = (asset_t){ css_start, css_end, "text/css" };
-    assets[2] = (asset_t){ js_start, js_end, "application/javascript" };
-    assets[3] = (asset_t){ scene_start, scene_end, "application/javascript" };
-    const char *paths[4] = { "/", "/style.css", "/app.js", "/scene.js" };
+#define ENTRY(sym, file, path, type) { sym##_start, sym##_end, path, type },
+    static asset_t assets[] = { ASSETS(ENTRY) };
+    const int count = sizeof(assets) / sizeof(assets[0]);
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
-    cfg.max_uri_handlers = 24;
+    cfg.max_uri_handlers = 40;
     cfg.stack_size = 8192;
     cfg.lru_purge_enable = true;
     httpd_handle_t server = NULL;
     ESP_ERROR_CHECK(httpd_start(&server, &cfg));
-    for (int i = 0; i < 4; i++) {
-        httpd_uri_t u = { .uri = paths[i], .method = HTTP_GET, .handler = serve, .user_ctx = &assets[i] };
+    for (int i = 0; i < count; i++) {
+        httpd_uri_t u = { .uri = assets[i].path, .method = HTTP_GET, .handler = serve, .user_ctx = &assets[i] };
         httpd_register_uri_handler(server, &u);
     }
     api_register(server);
+    httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, to_setup);
 }

@@ -1,15 +1,16 @@
+/* SPDX-License-Identifier: MIT */
 #include "config.h"
 #include <stdio.h>
 #include <string.h>
 #include "nvs_flash.h"
 #include "nvs.h"
 #include "esp_random.h"
-#include "mbedtls/sha256.h"
 #include "mbedtls/md.h"
 #include "mbedtls/pkcs5.h"
 
 #define PBKDF2_ROUNDS 4000
 static cv_config_t s_cfg;
+static void radio_key_from(const char *wifi_pass, const char *ssid, uint8_t out[32]);
 
 static void derive(const char *password, const uint8_t salt[16], uint8_t out[32])
 {
@@ -40,6 +41,7 @@ void config_init(void)
     if (s_cfg.provisioned) {
         /* Boot counter keeps radio sequence numbers increasing across reboots. */
         s_cfg.boot_count++;
+        radio_key_from(s_cfg.wifi_pass, s_cfg.ssid, s_cfg.radio_key);   /* migrates older keys */
         nvs_set_blob(h, "cfg", &s_cfg, sizeof(s_cfg));
         nvs_commit(h);
     }
@@ -47,6 +49,38 @@ void config_init(void)
 }
 
 const cv_config_t *config_get(void) { return &s_cfg; }
+
+/* All Cvismo devices join the same Wi-Fi, so the node radio key comes from it.
+   Stretched with PBKDF2: a captured radio packet must not be a cheap way to guess
+   the Wi-Fi password. All devices must run the same release. */
+static void radio_key_from(const char *wifi_pass, const char *ssid, uint8_t out[32])
+{
+    char salt[48];
+    int n = snprintf(salt, sizeof(salt), "cvismo-radio:%s", ssid);
+    mbedtls_pkcs5_pbkdf2_hmac_ext(MBEDTLS_MD_SHA256, (const uint8_t *)wifi_pass, strlen(wifi_pass),
+                                  (const uint8_t *)salt, n, PBKDF2_ROUNDS, 32, out);
+}
+
+static esp_err_t store(const cv_config_t *c)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("cvismo", NVS_READWRITE, &h);
+    if (err != ESP_OK) return err;
+    err = nvs_set_blob(h, "cfg", c, sizeof(*c));
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+    if (err == ESP_OK) s_cfg = *c;
+    return err;
+}
+
+esp_err_t config_set_wifi(const char *ssid, const char *wifi_pass)
+{
+    cv_config_t c = s_cfg;
+    strlcpy(c.ssid, ssid, sizeof(c.ssid));
+    strlcpy(c.wifi_pass, wifi_pass, sizeof(c.wifi_pass));
+    radio_key_from(wifi_pass, ssid, c.radio_key);
+    return store(&c);
+}
 
 esp_err_t config_provision(uint8_t role, uint8_t node_id, const char *ssid,
                            const char *wifi_pass, const char *admin_pass)
@@ -59,19 +93,8 @@ esp_err_t config_provision(uint8_t role, uint8_t node_id, const char *ssid,
     strlcpy(c.wifi_pass, wifi_pass, sizeof(c.wifi_pass));
     esp_fill_random(c.salt, sizeof(c.salt));
     derive(admin_pass, c.salt, c.admin_hash);
-    /* All Cvismo devices join the same Wi-Fi, so the node radio key comes from it. */
-    char seed[80];
-    int n = snprintf(seed, sizeof(seed), "cvismo-radio:%s", wifi_pass);
-    mbedtls_sha256((const uint8_t *)seed, n, c.radio_key, 0);
-
-    nvs_handle_t h;
-    esp_err_t err = nvs_open("cvismo", NVS_READWRITE, &h);
-    if (err != ESP_OK) return err;
-    err = nvs_set_blob(h, "cfg", &c, sizeof(c));
-    if (err == ESP_OK) err = nvs_commit(h);
-    nvs_close(h);
-    if (err == ESP_OK) s_cfg = c;
-    return err;
+    radio_key_from(wifi_pass, ssid, c.radio_key);
+    return store(&c);
 }
 
 bool config_check_password(const char *password)

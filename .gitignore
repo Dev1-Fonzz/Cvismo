@@ -2,3 +2,6 @@ build/
 sdkconfig
 sdkconfig.old
 *.bin
+# recorded frames used by the tests must stay in the repository
+!tests/data/*.bin
+__pycache__/

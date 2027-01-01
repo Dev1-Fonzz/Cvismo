@@ -8,3 +8,6 @@ esptool.py --chip esp32 merge_bin -o cvismo-merged-full.bin \
   0x8000 partition_table/partition-table.bin \
   0x10000 cvismo.bin
 sha256sum cvismo-merged-full.bin > cvismo-merged-full.bin.sha256
+# The application alone, for updating from the dashboard.
+cp cvismo.bin cvismo-ota-esp32.bin
+sha256sum cvismo-ota-esp32.bin > cvismo-ota-esp32.bin.sha256

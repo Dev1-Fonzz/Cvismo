@@ -3,58 +3,147 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#070b16">
-<meta name="description" content="Cvismo: pemantauan kehadiran melalui WiFi CSI">
+<meta name="theme-color" content="#0b0e11">
+<meta name="description" content="Cvismo: instrumen sensing WiFi CSI pada ESP32">
 <title>Cvismo</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header><div class="brand"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="4" fill="currentColor"/><path d="M15 15a13 13 0 0 0 0 18M33 15a13 13 0 0 1 0 18M9 9a21 21 0 0 0 0 30M39 9a21 21 0 0 1 0 30"/></svg><h1>Cvismo</h1></div><span id="conn">Menyambung</span></header>
+<header>
+<div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8 8a6 6 0 000 8M16 8a6 6 0 010 8M5 5a10 10 0 000 14M19 5a10 10 0 010 14"/></svg><h1>Cvismo</h1><span id="ver"></span></div>
+<div class="headtools"><button type="button" id="lang" aria-label="Bahasa">EN</button><button type="button" id="guardBtn" hidden aria-label="Penggera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4"/></svg></button><span id="conn">Menyambung</span></div>
+</header>
+<p id="wifiError" role="alert"></p>
 <p id="msg" role="status"></p>
+<form id="setup" class="panel narrow" hidden><h2><span>Persediaan</span></h2>
+<div class="bar"><span>Rangkaian 2.4 GHz berdekatan</span><button type="button" class="rescan">Imbas semula</button></div>
+<div class="nets"></div><input name="ssid" type="hidden">
+<label class="manual" hidden><span>Nama rangkaian tersembunyi</span><input class="ssidText" maxlength="32" autocomplete="off"></label>
+<p class="note"><span>Dipilih:</span> <strong class="picked">tiada</strong></p>
+<label><span>Kata laluan WiFi</span><input name="wifiPassword" type="password" required minlength="8" maxlength="63"></label>
+<label><span>Kata laluan admin (baharu)</span><input name="adminPassword" type="password" required minlength="8" maxlength="64"></label>
+<details><summary>Peranti tambahan</summary><label><span>Peranan</span><select name="role"><option value="0">Utama</option><option value="1">Nod</option></select></label><label><span>Nombor nod</span><input name="nodeId" type="number" min="1" max="6" value="1"></label></details>
+<button class="primary">Simpan dan sambung</button></form>
 
-<form id="setup" class="card" hidden>
-<div class="welcome"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="4" fill="currentColor"/><path d="M15 15a13 13 0 0 0 0 18M33 15a13 13 0 0 1 0 18M9 9a21 21 0 0 0 0 30M39 9a21 21 0 0 1 0 30"/></svg><div class="head"><h2>Persediaan</h2><button type="button" class="i" data-info="setup" aria-label="Maklumat">i</button></div></div>
-<label>WiFi 2.4 GHz<input name="ssid" required maxlength="32"></label>
-<label>Kata laluan WiFi<input name="wifiPassword" type="password" required minlength="8" maxlength="63"></label>
-<label>Kata laluan admin<input name="adminPassword" type="password" required minlength="8" maxlength="64"></label>
-<details><summary>Peranti tambahan</summary>
-<label>Peranan<select name="role"><option value="0">Utama</option><option value="1">Nod</option></select></label>
-<label>Nombor nod<input name="nodeId" type="number" min="1" max="6" value="1"></label>
-</details>
-<button class="primary">Simpan</button>
-</form>
+<form id="login" class="panel narrow" hidden><h2><span>Log masuk</span></h2><label><span>Kata laluan admin</span><input name="password" type="password" required autocomplete="current-password"></label><button class="primary">Masuk</button></form>
 
-<form id="login" class="card" hidden>
-<div class="welcome"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="4" fill="currentColor"/><path d="M15 15a13 13 0 0 0 0 18M33 15a13 13 0 0 1 0 18M9 9a21 21 0 0 0 0 30M39 9a21 21 0 0 1 0 30"/></svg><h2>Log masuk</h2></div>
-<label>Kata laluan admin<input name="password" type="password" required autocomplete="current-password"></label>
-<button class="primary">Masuk</button>
-</form>
-
-<main id="app" hidden>
-<section id="live">
-<div class="stage">
-<canvas id="view" aria-label="Paparan 3D bilik"></canvas>
-<div class="hud" id="hero"><i class="dot"></i><div><strong id="headline">Menunggu data</strong><small id="sub"></small></div></div>
-<button type="button" class="i" data-info="map" aria-label="Maklumat">i</button>
-<div class="tools">
-<button type="button" id="guardBtn" aria-label="Penggera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4"/></svg></button>
+<div id="app" hidden>
+<nav><button type="button" data-tab="overview" class="on">Ringkasan</button><button type="button" data-tab="live">Langsung</button><button type="button" data-tab="sandbox">Sandbox 3D</button><button type="button" data-tab="lab">Makmal Isyarat</button><button type="button" data-tab="radio">Makmal Radio</button><button type="button" data-tab="recordings">Rakaman</button><button type="button" data-tab="devices">Peranti</button><button type="button" data-tab="diagnostics">Diagnostik</button><button type="button" data-tab="system">Sistem</button></nav>
+<main>
+<section id="overview">
+<div class="state" id="hero"><div><strong id="headline">Menunggu data</strong><small id="sub"></small></div></div>
+<dl class="kpi" id="kpi"></dl>
+<div class="grid">
+<article class="panel"><h2><span>Pautan</span><button type="button" class="i" data-info="links" aria-label="Maklumat">i</button></h2><div id="links"></div></article>
+<article class="panel"><h2><span>Kehadiran 24 jam</span><button type="button" class="i" data-info="hours" aria-label="Maklumat">i</button></h2><canvas id="cHours"></canvas></article>
+<article class="panel wide"><h2><span>Bantuan pantas</span></h2><ol class="help"><li>Letakkan Cvismo 3 hingga 6 meter daripada router.</li><li>Kosongkan kawasan kira-kira satu minit supaya ia belajar.</li><li>Buka tab Langsung untuk melihat gerakan.</li><li>Lukis bilik anda di tab Sandbox 3D.</li></ol></article>
 </div>
-</div>
-<div class="tiles three"><div class="tile"><i class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v9M12 10c-2 0-3 1-3 3M12 10c2 0 3 1 3 3M8 7C4 8 3 16 4 19c2 2 5 0 5-2v-5M16 7c4 1 5 9 4 12-2 2-5 0-5-2v-5"/></svg></i><strong id="tBpm">--</strong><span>Nafas · /min</span></div><div class="tile"><i class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14" cy="4" r="2"/><path d="M13 8l-3 6 4 3v5M10 14l-4 5M13 8l3 4 4 1M13 8L8 9l-1 4"/></svg></i><strong id="tAct">--</strong><span>Aktiviti</span></div><div class="tile"><i class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-4M10 20v-8M16 20V8M22 20V4"/></svg></i><strong id="tRssi">--</strong><span>Isyarat · dBm</span></div></div>
-<div class="card"><div class="head"><h2>Fizik isyarat</h2><button type="button" class="i" data-info="physics" aria-label="Maklumat">i</button></div><div class="meters" id="physics"></div></div>
-<div class="card"><div class="head"><h2>Gerakan</h2><button type="button" class="i" data-info="motion" aria-label="Maklumat">i</button></div><canvas class="chart" id="trend" width="720" height="140"></canvas></div>
-<div class="card"><div class="head"><h2>Spektrum CSI</h2><button type="button" class="i" data-info="spectrum" aria-label="Maklumat">i</button></div><canvas class="chart" id="spec" width="720" height="140"></canvas></div>
-<div class="card"><div class="head"><h2>Sejarah</h2><button type="button" class="i" data-info="events" aria-label="Maklumat">i</button></div><div id="events" class="list"></div></div>
-<div class="card"><div class="head"><h2>Pautan</h2><button type="button" class="i" data-info="links" aria-label="Maklumat">i</button></div><div id="links"></div></div>
 </section>
-
-<section id="system" hidden><div class="card"><div class="head"><h2>Peranti pada router</h2><button type="button" class="i" data-info="devices" aria-label="Maklumat">i</button></div><p class="note" id="scan"></p><div id="devices" class="list"></div></div><div class="card"><div class="head"><h2>Sistem</h2><button type="button" class="i" data-info="system" aria-label="Maklumat">i</button></div><dl id="info"></dl><button type="button" class="wide" id="logout">Log keluar</button></div></section>
-
-<nav><button type="button" data-tab="live" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/></svg><span>Langsung</span></button><button type="button" data-tab="system"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg><span>Sistem</span></button></nav>
+<section id="live" hidden>
+<dl class="kpi" id="kpiLive"></dl>
+<div class="grid">
+<article class="panel wide"><h2><span>Gerakan</span><em class="m">diukur</em><button type="button" class="i" data-info="motion" aria-label="Maklumat">i</button></h2><canvas id="cMotion"></canvas></article>
+<article class="panel"><h2><span>RSSI</span><em class="m">diukur</em></h2><canvas id="cRssi"></canvas></article>
+<article class="panel"><h2><span>Metrik pautan</span><button type="button" class="i" data-info="physics" aria-label="Maklumat">i</button></h2><table id="physics"></table></article>
+<article class="panel wide"><h2><span>Kejadian</span><button type="button" class="i" data-info="events" aria-label="Maklumat">i</button></h2><div id="events"></div></article>
+</div>
+</section>
+<section id="sandbox" hidden>
+<div class="split">
+<article class="panel"><h2><span>Sandbox 3D</span><em class="source x">tiada data</em><button type="button" class="i" data-info="sandbox" aria-label="Maklumat">i</button></h2><div class="toolbar"><div class="seg"><button type="button" class="on" data-mode3d="room">Persekitaran</button><button type="button" data-mode3d="surface">Permukaan CSI</button></div><button type="button" id="camReset">Set semula kamera</button><button type="button" id="camTop">Pandangan atas</button><button type="button" id="moveBtn">Alih objek</button></div><div class="stage"><canvas id="view3d" tabindex="0" aria-label="Paparan 3D persekitaran"></canvas><div id="labels3d" aria-hidden="true"></div><p id="no3d" hidden>Pelayar ini tidak menyokong WebGL. Editor dan jadual masih berfungsi.</p></div><p class="note">Seret: putar. Dua jari atau Shift + seret: gerak pandangan. Cubit atau roda: zum. Ketik objek untuk memilih.</p><p class="note" id="surfaceNote" hidden>Permukaan dibina daripada amplitud CSI sebenar. Ini graf 3D, bukan gambar bilik.</p><details><summary>Paparan lanjutan</summary><div class="checks"><label class="check"><input type="checkbox" data-show="grid" checked><span>Grid</span></label><label class="check"><input type="checkbox" data-show="axes" checked><span>Paksi XYZ</span></label><label class="check"><input type="checkbox" data-show="walls" checked><span>Dinding, pintu, tingkap</span></label><label class="check"><input type="checkbox" data-show="objects" checked><span>Objek</span></label><label class="check"><input type="checkbox" data-show="links" checked><span>Pautan radio</span></label><label class="check"><input type="checkbox" data-show="fresnel" checked><span>Zon Fresnel (model)</span></label><label class="check"><input type="checkbox" data-show="labels" checked><span>Label</span></label><label class="check"><input type="checkbox" id="lightMode"><span>Mod ringan</span></label></div></details></article>
+<article class="panel"><h2><span>Editor</span><em class="g">geometri pengguna</em><button type="button" class="i" data-info="editor" aria-label="Maklumat">i</button></h2><div id="editor"><div class="row3"><label><span>Lebar X (m)</span><input id="room_w" type="number" min="1" max="30" step="0.1"></label><label><span>Panjang Z (m)</span><input id="room_d" type="number" min="1" max="30" step="0.1"></label><label><span>Tinggi Y (m)</span><input id="room_h" type="number" min="1" max="8" step="0.1"></label></div><label><span>Nama persekitaran</span><input id="envName" maxlength="24"></label><div class="bar"><select id="addType" aria-label="Jenis objek"></select><button type="button" id="addBtn">Tambah</button></div><label><span>Objek dipilih</span><select id="objList"></select></label><div id="props" hidden><label><span>Nama</span><input data-prop="name" maxlength="24"></label><div class="row3"><label><span>X (m)</span><input data-prop="x" type="number" step="0.05"></label><label><span>Y (m)</span><input data-prop="y" type="number" step="0.05"></label><label><span>Z (m)</span><input data-prop="z" type="number" step="0.05"></label><label><span>Lebar (m)</span><input data-prop="w" type="number" step="0.05"></label><label><span>Tinggi (m)</span><input data-prop="h" type="number" step="0.05"></label><label><span>Tebal (m)</span><input data-prop="d" type="number" step="0.05"></label><label><span>Putaran (darjah)</span><input data-prop="ry" type="number" step="5"></label><label><span>Nombor nod</span><input data-prop="node" type="number" min="1" max="6" step="1"></label></div><button type="button" id="delBtn" class="danger">Padam objek</button></div><div class="bar wrap"><button type="button" id="envSave">Simpan ke peranti</button><button type="button" id="envLoad">Muat dari peranti</button><button type="button" id="envExport">Eksport fail</button><label class="file"><span>Import fail</span><input type="file" id="envImport" accept=".json"></label><button type="button" id="envReset" class="danger">Set semula persekitaran</button></div></div></article>
+</div>
+<div class="grid">
+<article class="panel wide"><h2><span>Lukisan berbanding radio</span><em class="g">geometri pengguna</em><em class="e">anggaran</em><button type="button" class="i" data-info="facts" aria-label="Maklumat">i</button></h2><div id="facts" class="scroll"></div><p class="note" id="nodeNote"></p></article>
+</div>
+</section>
+<section id="lab" hidden>
+<div class="seg labseg"><button type="button" class="on" data-lab="csi">CSI</button><button type="button" data-lab="frequency">Frekuensi</button><button type="button" data-lab="environment">Persekitaran</button></div>
+<div data-workspace="csi"><div class="grid">
+<article class="panel"><h2><span>Amplitud subcarrier</span><em class="m">diukur</em><em class="source x">tiada data</em><button type="button" class="i" data-info="amp" aria-label="Maklumat">i</button></h2><canvas id="cAmp"></canvas></article>
+<article class="panel"><h2><span>Fasa dibersihkan</span><em class="m">diukur</em><button type="button" class="i" data-info="phase" aria-label="Maklumat">i</button></h2><canvas id="cPhase"></canvas></article>
+<article class="panel wide"><h2><span>Air terjun CSI</span><em class="m">diukur</em><button type="button" class="i" data-info="water" aria-label="Maklumat">i</button></h2><canvas id="cWater" class="tall"></canvas><p class="scale"><span>lemah</span><i></i><span>kuat</span></p></article>
+<article class="panel"><h2><span>Profil lengah</span><em class="e">anggaran</em><button type="button" class="i" data-info="pdp" aria-label="Maklumat">i</button></h2><canvas id="cPdp"></canvas></article>
+</div>
+<details class="advanced"><summary>Analisis lanjutan</summary><div class="grid">
+<article class="panel"><h2><span>Sisihan piawai setiap subcarrier</span><em class="m">diukur</em></h2><canvas id="cStd"></canvas></article>
+<article class="panel"><h2><span>Korelasi subcarrier</span><em class="m">diukur</em><button type="button" class="i" data-info="corr" aria-label="Maklumat">i</button></h2><canvas id="cCorr" class="square"></canvas></article>
+</div>
+</details></div>
+<div data-workspace="frequency" hidden><div class="grid">
+<article class="panel"><h2><span>Spektrum turun naik (FFT)</span><em class="m">diukur</em><em class="source x">tiada data</em><button type="button" class="i" data-info="spec" aria-label="Maklumat">i</button></h2><canvas id="cSpec"></canvas></article>
+<article class="panel"><h2><span>Puncak frekuensi</span><em class="m">diukur</em></h2><table id="peaks"></table></article>
+<article class="panel wide"><h2><span>Spektrogram Doppler</span><em class="m">diukur</em><button type="button" class="i" data-info="doppler" aria-label="Maklumat">i</button></h2><canvas id="cDoppler" class="tall"></canvas><p class="note" id="dopplerNote"></p></article>
+</div>
+<p class="note">Untuk membandingkan frekuensi dua sesi, guna tab Rakaman.</p></div>
+<div data-workspace="environment" hidden><div class="grid">
+<article class="panel"><h2><span>Rujukan</span><em class="source x">tiada data</em><button type="button" class="i" data-info="env" aria-label="Maklumat">i</button></h2><label><span>Nama rujukan</span><input id="refName" maxlength="40"></label><button type="button" id="refSave">Simpan CSI semasa sebagai rujukan</button><label><span>Bandingkan dengan</span><select id="refSelect"></select></label><button type="button" id="refDelete" class="danger">Padam rujukan</button><p class="note" id="diffNote"></p></article>
+<article class="panel"><h2><span>Rujukan dan semasa</span><em class="m">diukur</em></h2><canvas id="cRef"></canvas><p class="note"><i class="dot a"></i><span>Rujukan</span> <i class="dot b"></i><span>Semasa</span></p></article>
+<article class="panel wide"><h2><span>Beza amplitud</span><em class="m">diukur</em></h2><canvas id="cDiff"></canvas></article>
+</div>
+</div>
+</section>
+<section id="radio" hidden>
+<div class="grid">
+<article class="panel wide"><h2><span>Spektrum 2.4 GHz (nRF24)</span><em class="m">diukur</em><button type="button" class="i" data-info="spectrum" aria-label="Maklumat">i</button></h2><canvas id="cRf" class="tall"></canvas><p class="note" id="rfNote"></p></article>
+<article class="panel"><h2><span>Kesibukan saluran WiFi</span><em class="m">diukur</em></h2><canvas id="cChan"></canvas></article>
+<article class="panel"><h2><span>Nod nRF24</span><button type="button" class="i" data-info="nodes" aria-label="Maklumat">i</button></h2><div id="nodes" class="scroll"></div></article>
+<article class="panel"><h2><span>Geometri pautan</span><em class="e">anggaran</em><button type="button" class="i" data-info="geometry" aria-label="Maklumat">i</button></h2><table id="geometry"></table></article>
+</div>
+</section>
+<section id="recordings" hidden>
+<div class="grid">
+<article class="panel"><h2><span>Rakam sesi</span><button type="button" class="i" data-info="record" aria-label="Maklumat">i</button></h2><label><span>Nama sesi</span><input id="recName" maxlength="40" autocomplete="off"></label><label><span>Label keadaan</span><input id="recLabel" maxlength="40" autocomplete="off" placeholder="kosong, duduk, berjalan"></label><div class="bar"><button type="button" id="recBtn">Mula rakam</button><label class="file"><span>Import JSON / JSONL</span><input type="file" id="import" accept=".json,.jsonl"></label></div><p class="note" id="recInfo"></p><p class="note" id="storeNote"></p></article>
+<article class="panel"><h2><span>Main semula</span><button type="button" class="i" data-info="replay" aria-label="Maklumat">i</button></h2><div id="player" hidden><p class="note" id="playInfo"></p><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Kedudukan main semula"><div class="bar"><button type="button" id="playBtn">Jeda</button><select id="playSpeed" aria-label="Kelajuan"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select><button type="button" id="liveBtn">Kembali ke langsung</button></div></div><p class="note">Semasa main semula, Makmal Isyarat dan Sandbox 3D memaparkan data rakaman dan dilabel DIRAKAM.</p></article>
+<article class="panel wide"><h2><span>Sesi</span></h2><div id="sessions" class="scroll"></div></article>
+<article class="panel wide"><h2><span>Banding sesi</span><button type="button" class="i" data-info="compare" aria-label="Maklumat">i</button></h2><div class="bar"><select id="cmpA" aria-label="Sesi A"></select><select id="cmpB" aria-label="Sesi B"></select><button type="button" id="cmpBtn">Banding</button></div><table id="cmpTable"></table><p class="note"><i class="dot b"></i>A <i class="dot a"></i>B</p></article>
+<article class="panel"><h2><span>Amplitud purata A dan B</span><em class="m">diukur</em></h2><canvas id="cCmpAmp"></canvas></article>
+<article class="panel"><h2><span>Spektrum purata A dan B</span><em class="m">diukur</em></h2><canvas id="cCmpSpec"></canvas></article>
+</div>
+</section>
+<section id="devices" hidden>
+<div class="grid">
+<article class="panel wide"><h2><span>Peranti pada router</span><button type="button" class="i" data-info="devices" aria-label="Maklumat">i</button></h2><div class="bar"><span id="scan"></span><button type="button" id="devScan">Imbas</button></div><div id="devices2" class="scroll"></div></article>
+</div>
+</section>
+<section id="diagnostics" hidden>
+<p class="verdict" id="verdict"></p>
+<div class="grid">
+<article class="panel"><h2><span>Kesihatan peranti</span><button type="button" class="i" data-info="health" aria-label="Maklumat">i</button></h2><table id="health"></table></article>
+<article class="panel"><h2><span>Rangkaian</span><button type="button" class="i" data-info="netdiag" aria-label="Maklumat">i</button></h2><table id="netdiag"></table></article>
+<article class="panel"><h2><span>Tindanan tugas</span><button type="button" class="i" data-info="tasks" aria-label="Maklumat">i</button></h2><div id="tasks"></div></article>
+<article class="panel"><h2><span>Kalibrasi</span><button type="button" class="i" data-info="calib" aria-label="Maklumat">i</button></h2><button type="button" id="calib">Kalibrasi semula</button></article>
+<article class="panel"><h2><span>Laporan</span><button type="button" class="i" data-info="report" aria-label="Maklumat">i</button></h2><button type="button" id="report">Muat turun laporan diagnostik</button></article>
+</div>
+</section>
+<section id="system" hidden>
+<div class="grid">
+<article class="panel"><h2><span>Perkakasan</span></h2><table id="info"></table></article>
+<article class="panel"><h2><span>Kemas kini firmware</span><button type="button" class="i" data-info="ota" aria-label="Maklumat">i</button></h2><form id="ota"><label><span>Fail cvismo-ota (.bin)</span><input type="file" name="file" accept=".bin" required></label><progress id="otaBar" max="100" value="0" hidden></progress><button class="primary">Muat naik</button></form></article>
+<form id="wifi" class="panel"><h2><span>Tukar WiFi</span><button type="button" class="i" data-info="wifi" aria-label="Maklumat">i</button></h2>
+<div class="bar"><span>Rangkaian 2.4 GHz berdekatan</span><button type="button" class="rescan">Imbas semula</button></div>
+<div class="nets"></div><input name="ssid" type="hidden">
+<label class="manual" hidden><span>Nama rangkaian tersembunyi</span><input class="ssidText" maxlength="32" autocomplete="off"></label>
+<p class="note"><span>Dipilih:</span> <strong class="picked">tiada</strong></p>
+<label><span>Kata laluan WiFi</span><input name="wifiPassword" type="password" required minlength="8" maxlength="63"></label>
+<button class="primary">Simpan</button></form>
+<article class="panel"><h2><span>Sandaran dan pulih</span><button type="button" class="i" data-info="backup" aria-label="Maklumat">i</button></h2><div class="bar wrap"><button type="button" id="backupBtn">Muat turun sandaran</button><label class="file"><span>Pulihkan sandaran</span><input type="file" id="restore" accept=".json"></label></div></article>
+<article class="panel"><h2><span>Sesi log masuk</span></h2><button type="button" id="logout">Log keluar</button></article>
+</div>
+</section>
 </main>
+</div>
 
-<div id="sheet" hidden><div class="panel" role="dialog" aria-modal="true"><h2 id="sheetTitle"></h2><p id="sheetText"></p><button type="button" class="primary wide" id="sheetClose">Faham</button></div></div>
-<script src="/scene.js"></script>
+<div id="sheet" hidden><div class="panel narrow" role="dialog" aria-modal="true"><h2 id="sheetTitle"></h2><p id="sheetText"></p><button type="button" class="primary" id="sheetClose">Tutup</button></div></div>
+<script src="/i18n.js"></script>
+<script src="/analysis.js"></script>
+<script src="/charts.js"></script>
+<script src="/model.js"></script>
 <script src="/app.js"></script>
+<script src="/views.js"></script>
+<script src="/sessions.js"></script>
+<script src="/lab.js"></script>
+<script src="/sandbox.js"></script>
+<script src="/boot.js"></script>
 </body>
 </html>

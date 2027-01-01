@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Portable signal processing. No ESP-IDF dependencies, so it is tested on the host. */
 #pragma once
 #include <stdbool.h>
@@ -8,6 +9,7 @@
 #define DSP_RATE_HZ     10
 #define DSP_HISTORY     300      /* 30 s at 10 Hz */
 #define DSP_MOTION_WIN  20       /* 2 s */
+#define DSP_RAW         64       /* frames kept at full rate for speed estimation */
 
 typedef enum { ACT_EMPTY, ACT_STILL, ACT_SLOW, ACT_WALKING } dsp_activity_t;
 
@@ -18,12 +20,27 @@ typedef struct {
     float profile[DSP_GROUPS];   /* empty-room spectral shape */
     float rssi;
     float noise;                 /* empty-room motion level */
-    uint8_t valid;
+    uint8_t valid, version;    /* noise = upper (p90) motion level of a quiet room */
 } dsp_baseline_t;
+
+#define DSP_BASE_VERSION 2
+#define DSP_QUIET_WIN    60   /* seconds examined for self-calibration */
 
 typedef struct {
     float hist[DSP_GROUPS][DSP_HISTORY];
     float rssi_hist[DSP_HISTORY];
+    float phase_hist[DSP_GROUPS][DSP_HISTORY];
+    float acc_phase[DSP_GROUPS];
+    float raw[DSP_GROUPS][DSP_RAW];
+    int64_t raw_t[DSP_RAW];
+    int raw_head, raw_count;
+    float last_phase[DSP_SUBCARRIERS];
+    /* physics outputs */
+    float delay_ns;   /* RMS spread of echo arrival times (coarse: 20 MHz) */
+    float k_db;       /* steady path power vs fluctuating scatter */
+    float speed_ms;   /* from Doppler-like fluctuation, rough */
+    float fps;        /* CSI frames per second */
+    bool has_phase;
     int head, count;
     float acc[DSP_GROUPS], acc_rssi;
     int acc_n;
@@ -34,8 +51,9 @@ typedef struct {
     int calib_noise_n;
     int fall_timer;
     /* automatic calibration and entity memory (seconds) */
-    float floor;
-    int quiet_s, change_s, human_s;
+    float sec_motion[DSP_QUIET_WIN];
+    int sec_count, sec_head;
+    int moving_s, changed_s, change_s, human_s;
     dsp_entity_t entity;
     bool auto_saved;           /* a new baseline is waiting to be stored */
     /* outputs, refreshed once per second */
@@ -46,7 +64,10 @@ typedef struct {
 } dsp_t;
 
 void dsp_init(dsp_t *d);
-/* Returns true each time a new 10 Hz sample was produced. */
-bool dsp_feed(dsp_t *d, int64_t t_us, int rssi, const float amp[DSP_SUBCARRIERS]);
+/* Drop buffered signal (after a gap). keep_baseline = false forces relearning. */
+void dsp_restart(dsp_t *d, bool keep_baseline);
+/* phase may be NULL. Returns true each time a new 10 Hz sample was produced. */
+bool dsp_feed(dsp_t *d, int64_t t_us, int rssi, const float amp[DSP_SUBCARRIERS],
+              const float phase[DSP_SUBCARRIERS]);
 void dsp_calibrate(dsp_t *d, int seconds);   /* forced calibration, used by tests */
 bool dsp_breathing(const float *x, int n, float rate_hz, float *bpm, float *conf);

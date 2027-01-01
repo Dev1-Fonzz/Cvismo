@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include "packet.h"
 #include <string.h>
 
@@ -23,6 +24,9 @@ void pkt_encode(const pkt_report_t *r, pkt_mac_fn mac, uint8_t out[PKT_SIZE])
     out[14] = r->conf_pct;
     out[15] = (uint8_t)r->rssi;
     out[16] = r->entity;
+    out[17] = r->fps;
+    out[18] = r->retries;
+    out[19] = r->failed;
     mac(out, BODY, tag);
     memcpy(out + BODY, tag, PKT_TAG);
 }
@@ -44,5 +48,8 @@ bool pkt_decode(const uint8_t in[PKT_SIZE], pkt_mac_fn mac, pkt_report_t *r)
     r->conf_pct = in[14];
     r->rssi = (int8_t)in[15];
     r->entity = in[16];
+    r->fps = in[17];
+    r->retries = in[18];
+    r->failed = in[19];
     return true;
 }

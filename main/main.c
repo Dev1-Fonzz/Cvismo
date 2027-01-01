@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include "config.h"
 #include "net.h"
 #include "csi.h"
@@ -5,6 +6,7 @@
 #include "radio.h"
 #include "web.h"
 #include "driver/gpio.h"
+#include "esp_ota_ops.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -27,6 +29,13 @@ static void reset_button_task(void *arg)
     }
 }
 
+/* A freshly uploaded firmware is kept only after it has stayed up this long. */
+static void confirm_firmware(void)
+{
+    vTaskDelay(pdMS_TO_TICKS(30000));
+    esp_ota_mark_app_valid_cancel_rollback();
+}
+
 void app_main(void)
 {
     config_init();
@@ -36,11 +45,13 @@ void app_main(void)
     if (!cfg->provisioned) {
         net_start_setup_ap();
         web_start();
+        confirm_firmware();
         return;
     }
     hub_init();
-    net_start_station(cfg->ssid, cfg->wifi_pass);
+    net_start_station(cfg->ssid, cfg->wifi_pass, cfg->node_id);
     csi_start();
     radio_start(cfg->role == CV_ROLE_GATEWAY);
     web_start();
+    confirm_firmware();
 }

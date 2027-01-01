@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Minimal nRF24L01+ driver: fixed 32-byte payload, one pipe, 250 kbps. */
 #include "nrf24.h"
 #include <string.h>
@@ -56,7 +57,7 @@ bool nrf24_init(bool receiver)
     write_reg(0x02, 0x01);
     write_reg(0x03, 0x03);          /* 5-byte address */
     write_reg(0x04, 0x5F);          /* 1.5 ms retry delay, 15 retries */
-    write_reg(0x06, 0x22);          /* 250 kbps, -12 dBm before the external PA */
+    write_reg(0x06, 0x26);          /* 250 kbps (best sensitivity), 0 dBm into the PA */
     command(0x2A, ADDRESS, NULL, 5);
     command(0x30, ADDRESS, NULL, 5);
     write_reg(0x11, 32);
@@ -92,3 +93,20 @@ bool nrf24_receive(uint8_t data[32])
     write_reg(0x07, 0x40);
     return true;
 }
+
+void nrf24_sweep(uint8_t hit[NRF24_CHANNELS])
+{
+    for (int ch = 0; ch < NRF24_CHANNELS; ch++) {
+        gpio_set_level(PIN_CE, 0);
+        write_reg(0x05, ch);
+        gpio_set_level(PIN_CE, 1);
+        esp_rom_delay_us(170);       /* settle, then the detector needs 40 us */
+        gpio_set_level(PIN_CE, 0);
+        hit[ch] = read_reg(0x09) & 1;
+    }
+    write_reg(0x05, RF_CHANNEL);
+    write_reg(0x07, 0x40);
+    gpio_set_level(PIN_CE, 1);
+}
+
+int nrf24_retries(void) { return read_reg(0x08) & 0x0F; }

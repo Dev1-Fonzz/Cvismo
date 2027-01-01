@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #pragma once
 #include <stdbool.h>
 #include "cJSON.h"
@@ -14,3 +15,6 @@ esp_err_t web_send_json(httpd_req_t *req, cJSON *json);
 esp_err_t web_error(httpd_req_t *req, const char *status, const char *message);
 
 void api_register(httpd_handle_t server);
+
+esp_err_t web_ota_post(httpd_req_t *req);
+void web_add_diagnostics(cJSON *json);
