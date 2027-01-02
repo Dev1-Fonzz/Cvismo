@@ -56,7 +56,7 @@ jobs:
           if-no-files-found: error
   release:
     # Push a tag such as v2.0.0 to publish a signed release and the update manifest.
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref_name == github.event.repository.default_branch || startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -72,16 +72,24 @@ jobs:
       - name: Check tag and signature
         run: |
           version=$(sed -n 's/^set(PROJECT_VER "\(.*\)")$/\1/p' CMakeLists.txt)
-          test "v$version" = "$GITHUB_REF_NAME" || { echo "Tag does not match PROJECT_VER $version"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag does not match PROJECT_VER $version"; exit 1
+          fi
+          echo "TAG=v$version" >> "$GITHUB_ENV"
+          if GH_TOKEN=${{ github.token }} gh release view "v$version" >/dev/null 2>&1; then
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
           python3 tools/sign.py verify keys/ota_public.pem out/cvismo-ota-esp32.bin
       - name: Publish release
+        if: env.SKIP != '1'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/* LICENSE THIRD_PARTY_NOTICES.md --generate-notes
+        run: gh release create "$TAG" out/* LICENSE THIRD_PARTY_NOTICES.md --generate-notes --target "$GITHUB_SHA" --prerelease
       # Browsers may read raw.githubusercontent.com from another origin; release assets do not allow it.
       - name: Publish update manifest
+        if: env.SKIP != '1'
         run: |
-          version=${GITHUB_REF_NAME#v}
+          version=${TAG#v}
           base="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/firmware-releases"
           awk -v v="$version" '$0 ~ "^## " v {on=1; next} on && /^## / {exit} on' CHANGELOG.md > "$RUNNER_TEMP/notes.txt"
           python3 tools/manifest.py out/cvismo-ota-esp32.bin "$version" "$base/cvismo-ota-$version.bin" \
