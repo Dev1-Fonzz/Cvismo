@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "project": "cvismo",
+  "chip": "esp32",
+  "version": "2.0.0",
+  "url": "https://raw.githubusercontent.com/Dev1-Fonzz/Cvismo/firmware-releases/cvismo-ota-2.0.0.bin",
+  "size": 1009728,
+  "sha256": "7f559b3e2c331bf858444cc0bb7b26d3069a590a797259c14f21753dad17ed9a",
+  "notes": "Perubahan yang memecahkan keserasian (sebab versi major):\n- Kata laluan hotspot umum `cvismo-setup` dibuang. Setiap peranti mempunyai kata laluan rawak (monitor siri, atau Sistem > Akses peranti).\n- Kunci radio rawak, dipindahkan dengan kod pasangan. **Semua nod mesti dipasangkan semula.**\n- Dashboard hanya menerima firmware bertandatangan dengan kunci dalam `keys/ota_public.pem`.\n- Tetapan disimpan dalam rekod baharu; rekod 1.1.0 dikekalkan supaya rollback tidak memadam persediaan.\n- API versi 2 (tambahan sahaja; laluan lama kekal).\n\nDitambah:\n- Pusat Firmware: semakan fail, kemas kini dalam talian (manifest, SHA-256), anti turun versi, sejarah, pautan nod.\n- Perlindungan ulangan paket yang kekal selepas but semula dan gagal tertutup jika storan rosak.\n- Eksperimen, butiran sesi, pustaka bertapis, sandaran dan pulih set data, penunjuk storan.\n- Mod Simulasi 3D, lantai, siling, putar, skala, pandangan perspektif, legenda jenis data.\n- Skor kualiti, keyakinan, had pengesanan, tolak lonjakan mustahil, sejarah sambungan nod.\n- Diagnostik: kiraan sebab but, storan tetapan, statistik radio.\n\nDibaiki:\n- Ulangan paket radio lama diterima selepas gateway but semula.\n- Kunci radio boleh diteka daripada kata laluan WiFi yang lemah."
+}
