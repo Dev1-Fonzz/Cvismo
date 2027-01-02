@@ -5,3 +5,6 @@ sdkconfig.old
 # recorded frames used by the tests must stay in the repository
 !tests/data/*.bin
 __pycache__/
+# private signing keys never belong in the repository
+*.pem
+!keys/ota_public.pem

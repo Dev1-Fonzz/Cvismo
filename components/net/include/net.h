@@ -3,8 +3,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CV_SETUP_AP_PASS "cvismo-setup"
-
 void net_start_setup_ap(void);
 /* node_id 0 answers cvismo.local; nodes answer cvismo-N.local so names never clash. */
 void net_start_station(const char *ssid, const char *password, int node_id);

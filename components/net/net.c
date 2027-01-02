@@ -2,6 +2,7 @@
 #include "net.h"
 #include "dns.h"
 #include "hub.h"
+#include "config.h"
 #include "lwip/sockets.h"
 #include <stdio.h>
 #include <string.h>
@@ -123,7 +124,7 @@ static void rescue_ap_config(wifi_config_t *ap)
     esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
     memset(ap, 0, sizeof(*ap));
     snprintf((char *)ap->ap.ssid, sizeof(ap->ap.ssid), "Cvismo Radar %02X%02X", mac[4], mac[5]);
-    strlcpy((char *)ap->ap.password, CV_SETUP_AP_PASS, sizeof(ap->ap.password));
+    strlcpy((char *)ap->ap.password, config_ap_password(), sizeof(ap->ap.password));
     ap->ap.authmode = WIFI_AUTH_WPA2_PSK;
     ap->ap.max_connection = 2;
     ap->ap.channel = 1;
@@ -199,7 +200,7 @@ void net_start_setup_ap(void)
     uint8_t mac[6];
     esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
     snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid), "Cvismo Radar %02X%02X", mac[4], mac[5]);
-    strlcpy((char *)ap.ap.password, CV_SETUP_AP_PASS, sizeof(ap.ap.password));
+    strlcpy((char *)ap.ap.password, config_ap_password(), sizeof(ap.ap.password));
     ap.ap.authmode = WIFI_AUTH_WPA2_PSK;
     ap.ap.max_connection = 2;
     ap.ap.channel = 1;

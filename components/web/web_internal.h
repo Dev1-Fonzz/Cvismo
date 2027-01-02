@@ -17,4 +17,10 @@ esp_err_t web_error(httpd_req_t *req, const char *status, const char *message);
 void api_register(httpd_handle_t server);
 
 esp_err_t web_ota_post(httpd_req_t *req);
+/* Identifier of the key the running build trusts; false when it has none. */
+bool web_ota_key_id(char out[17]);
+void web_add_firmware(cJSON *json);
+void web_diag_boot(void);
+/* "https://host" of the configured release manifest, or empty. */
+void web_manifest_origin(char *out, size_t len);
 void web_add_diagnostics(cJSON *json);

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "web.h"
@@ -18,6 +19,9 @@
     X(analysis, "analysis_js",  "/analysis.js",  JS) \
     X(charts,   "charts_js",    "/charts.js",    JS) \
     X(model,    "model_js",     "/model.js",     JS) \
+    X(firmware, "firmware_js",  "/firmware.js",  JS) \
+    X(fw,       "fw_js",        "/fw.js",        JS) \
+    X(experiments, "experiments_js", "/experiments.js", JS) \
     X(app,      "app_js",       "/app.js",       JS) \
     X(views,    "views_js",     "/views.js",     JS) \
     X(sessions, "sessions_js",  "/sessions.js",  JS) \
@@ -36,7 +40,11 @@ static esp_err_t serve(httpd_req_t *req)
     httpd_resp_set_type(req, a->type);
     httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
     httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
-    httpd_resp_set_hdr(req, "Content-Security-Policy", "default-src 'self'; frame-ancestors 'self'");
+    /* The only outside address the page may contact is the release manifest the owner set. */
+    static char csp[320], origin[200];
+    web_manifest_origin(origin, sizeof(origin));
+    snprintf(csp, sizeof(csp), "default-src 'self'; connect-src 'self' %s; frame-ancestors 'self'", origin);
+    httpd_resp_set_hdr(req, "Content-Security-Policy", csp);
     /* EMBED_TXTFILES appends a NUL byte. */
     return httpd_resp_send(req, a->start, a->end - a->start - 1);
 }
@@ -97,9 +105,10 @@ void web_start(void)
     static asset_t assets[] = { ASSETS(ENTRY) };
     const int count = sizeof(assets) / sizeof(assets[0]);
 
+    web_diag_boot();
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
-    cfg.max_uri_handlers = 40;
-    cfg.stack_size = 8192;
+    cfg.max_uri_handlers = 56;
+    cfg.stack_size = 10240;          /* signature check runs on this task */
     cfg.lru_purge_enable = true;
     httpd_handle_t server = NULL;
     ESP_ERROR_CHECK(httpd_start(&server, &cfg));

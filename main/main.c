@@ -5,6 +5,8 @@
 #include "hub.h"
 #include "radio.h"
 #include "web.h"
+#include "fwlog.h"
+#include <stdio.h>
 #include "driver/gpio.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
@@ -34,15 +36,28 @@ static void confirm_firmware(void)
 {
     vTaskDelay(pdMS_TO_TICKS(30000));
     esp_ota_mark_app_valid_cancel_rollback();
+    fwlog_confirm(esp_ota_get_running_partition()->label);
+}
+
+/* The only place the hotspot password is shown before setup: the USB serial console. */
+static void announce_task(void *arg)
+{
+    while (!config_get()->provisioned) {
+        printf("\nCvismo setup hotspot password: %s\n", config_ap_password());
+        vTaskDelay(pdMS_TO_TICKS(10000));
+    }
+    vTaskDelete(NULL);
 }
 
 void app_main(void)
 {
     config_init();
+    fwlog_boot(esp_ota_get_running_partition()->label);
     const cv_config_t *cfg = config_get();
     xTaskCreate(reset_button_task, "reset", 3072, NULL, 2, NULL);
 
     if (!cfg->provisioned) {
+        xTaskCreate(announce_task, "announce", 3072, NULL, 1, NULL);
         net_start_setup_ap();
         web_start();
         confirm_firmware();

@@ -19,6 +19,9 @@ const Sessions = (() => {
   function showRecording() {
     $('#recInfo').textContent = active ? active.frames.length + ' ' + t('bingkai') + ', ' + active.lost + ' ' + t('hilang') + ', ' + t('merakam') :
       total() + ' / ' + LIMIT + ' ' + t('bingkai dalam pelayar');
+    const megabytes = list.reduce((n, s) => n + s.frames.length, 0) * 330 / 1048576;
+    $('#usage').textContent = list.length + ' ' + t('sesi') + ' · ' + t('anggaran') + ' ' + megabytes.toFixed(1) + ' MB · ' + (100 * total() / LIMIT).toFixed(0) + '% ' + t('daripada had');
+    $('#usageBar').value = 100 * total() / LIMIT;
     $('#recBtn').textContent = t(active ? 'Henti' : 'Mula rakam');
   }
   /* Sessions are kept in this browser (IndexedDB). Losing it is possible, so
@@ -64,7 +67,7 @@ const Sessions = (() => {
     stopPlayback();
     nextId = Math.max(nextId + 1, Date.now());   /* unique across tabs */
     active = {id: nextId, name: $('#recName').value.trim() || 'sesi-' + stamp(), label: $('#recLabel').value.trim(),
-      env: Sandbox.envName(), started: new Date().toISOString(), lost: 0, frames: []};
+      env: Sandbox.envName(), expId: Experiments.current(), notes: '', started: new Date().toISOString(), lost: 0, frames: []};
     list.push(active);
     showRecording();
     refresh();
@@ -150,9 +153,10 @@ const Sessions = (() => {
 
   const fileName = (s, ext) => s.name.replace(/[^\w.-]+/g, '-') + '.' + ext;
   function refresh() {
-    listTable($('#sessions'), list.map((s) => {
+    const only = $('#expFilter').value && Number($('#expFilter').value);
+    listTable($('#sessions'), list.filter((s) => !only || s.expId === only).map((s) => {
       const actions = el('span', undefined, 'actions');
-      actions.append(button('Main', () => play(s)),
+      actions.append(button('Main', () => play(s)), button('Butiran', () => Experiments.edit(s)),
         button('JSONL', () => download(fileName(s, 'jsonl'), Model.toJsonl(s), 'application/x-ndjson')),
         button('CSV', () => download(fileName(s, 'csv'), Model.toCsv(s, Analysis.parse, Analysis.SUB), 'text/csv')),
         button('JSON', () => download(fileName(s, 'json'), Model.toJson(s), 'application/json')),
@@ -162,16 +166,36 @@ const Sessions = (() => {
           if (playing && playing.session === s) stopPlayback();
           list.splice(list.indexOf(s), 1);
           persist(s, true);
+          if ($('#detail').dataset.id === String(s.id)) $('#detail').hidden = true;
           showRecording();
           refresh();
         }));
-      return [s.name, s.label || '--', s.env || '--', s.frames.length, s.lost, actions];
-    }), ['Nama', 'Label', 'Persekitaran', 'Bingkai', 'Hilang', 'Tindakan'], 'Belum ada rakaman');
+      return [s.name, s.label || '--', Experiments.nameOf(s.expId) || '--', s.env || '--', s.frames.length, s.lost, actions];
+    }), ['Nama', 'Label', 'Eksperimen', 'Persekitaran', 'Bingkai', 'Hilang', 'Tindakan'], 'Belum ada rakaman');
     ['#cmpA', '#cmpB'].forEach((id, i) => {
       const box = $(id), old = box.value;
       box.replaceChildren(...list.map((s) => { const o = el('option', s.name); o.value = s.id; return o; }));
       box.value = list.some((s) => String(s.id) === old) ? old : (list[Math.min(i, list.length - 1)] || {}).id || '';
     });
+  }
+
+  /* Used by the experiment panel. add() refuses a copy of a session already here. */
+  function add(session) {
+    if (total() + session.frames.length > LIMIT) { say('Had 30000 bingkai dicapai. Eksport atau padam sesi.'); return false; }
+    if (list.some((s) => s.name === session.name && s.started === session.started && s.frames.length === session.frames.length)) return false;
+    nextId = Math.max(nextId + 1, Date.now());
+    list.push(Object.assign(session, {id: nextId}));
+    persist(session);
+    refresh();
+    showRecording();
+    return true;
+  }
+  function update(id, changes) {
+    const s = list.find((x) => x.id === id);
+    if (!s) return;
+    Object.assign(s, changes);
+    persist(s);
+    refresh();
   }
 
   async function importFile(file) {
@@ -208,5 +232,5 @@ const Sessions = (() => {
     refresh();
   }
 
-  return {init, feed, refresh, recording: () => !!active};
+  return {init, feed, refresh, add, update, all: () => list, recording: () => !!active};
 })();

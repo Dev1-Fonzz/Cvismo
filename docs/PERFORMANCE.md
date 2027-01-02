@@ -1,20 +1,17 @@
-# Laporan prestasi, Cvismo 1.1.0
+# Laporan build dan prestasi, Cvismo 2.0.0
 
 ## Diukur pada build (ESP-IDF v5.3.2, esp32, -Os)
 | Perkara | Nilai | Had | Baki |
 |---|---|---|---|
-| Aplikasi (`cvismo.bin`) | 959,712 B | 1,966,080 B setiap slot | 51% |
-| Imej penuh | 1,025,248 B | 4 MB | |
+| Aplikasi (`cvismo.bin`) | 1,009,648 B | 1,966,080 B setiap slot | 49% |
 | Bootloader | 26,832 B | 28,672 B | 6% |
 | IRAM | 96,686 B | 131,072 B | 26% |
-| DRAM statik | 87,928 B | 180,736 B | 51% (untuk heap dan tindanan) |
-| Aset dashboard (dalam aplikasi, tanpa mampatan) | 134,374 B | | |
+| DRAM statik | 92,832 B | 180,736 B | 49% (untuk heap dan tindanan) |
+
+Tiada amaran pengkompil daripada kod Cvismo. Analisis statik: `gcc -fanalyzer` pada fail C mudah alih dan lapisan API tidak memberi amaran; cppcheck tidak tersedia dan kod yang bergantung pada ESP-IDF tidak dianalisis.
 
 ## Dalam emulator (bukan prestasi sebenar)
-Firmware ujian tanpa WiFi dan radio: heap bebas kira-kira 172-180 KB, minimum 172 KB; tiada penyusutan selepas 600 permintaan. Pada board, WiFi menggunakan heap tambahan, jadi nilai sebenar akan lebih rendah.
+Tindanan tugas HTTP bebas minimum 6 KB daripada 10 KB selepas pengesahan tandatangan. Heap bebas kira-kira 170 KB tanpa WiFi dan radio, tiada penyusutan selepas 600 permintaan. Pada board, WiFi menggunakan heap tambahan.
 
 ## Belum diukur
-Beban CPU, kadar CSI, kependaman, penggunaan kuasa, julat radio, kadar bingkai 3D pada telefon. Selepas flash, tab Diagnostik memaparkan beban CPU, heap, tindanan dan baris gilir; muat turun laporan untuk direkodkan di sini.
-
-## Reka bentuk berkaitan
-Ping setiap 20 ms (maks 50 CSI/s); DSP 10 Hz pada teras 1; penimbal tetap 128 bingkai; 3D dan FFT dikira dalam pelayar; 3D dilukis hanya apabila berubah (maks 30 fps); flash ditulis atas arahan pengguna atau garis asas (maks sekali setiap 10 minit) dan kaunter but.
+Beban CPU, kadar CSI, kependaman, penggunaan kuasa, julat radio, masa pengesahan tandatangan pada cip sebenar, kadar bingkai 3D pada telefon.

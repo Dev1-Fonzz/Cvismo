@@ -5,6 +5,8 @@
 #include "web_internal.h"
 #include "config.h"
 #include "env.h"
+#include "fwlog.h"
+#include "esp_app_desc.h"
 #include "net.h"
 #include "hub.h"
 #include "radio.h"
@@ -44,6 +46,8 @@ static esp_err_t status_get(httpd_req_t *req)
     cJSON_AddBoolToObject(j, "recovery", net_recovery_ap());
     cJSON_AddStringToObject(j, "ssid", cfg->ssid);
     cJSON_AddStringToObject(j, "host", net_host_name());
+    cJSON_AddNumberToObject(j, "api", 2);
+    cJSON_AddNumberToObject(j, "threshold", cfg->threshold);
     int forced, learned;
     hub_get_learning(&forced, &learned);
     cJSON_AddNumberToObject(j, "calibrating", forced);
@@ -59,6 +63,8 @@ static esp_err_t status_get(httpd_req_t *req)
     cJSON_AddNumberToObject(quality, "frames", q.frames);
     cJSON_AddNumberToObject(quality, "dropped", q.dropped);
     cJSON_AddNumberToObject(quality, "rejected", q.rejected);
+    cJSON_AddNumberToObject(quality, "outliers", q.outliers);
+    cJSON_AddNumberToObject(quality, "score", q.score);
     cJSON_AddBoolToObject(j, "radio", radio_ready());
     cJSON_AddNumberToObject(j, "uptime", esp_timer_get_time() / 1000000);
     cJSON_AddNumberToObject(j, "heap", esp_get_free_heap_size());
@@ -82,6 +88,10 @@ static esp_err_t status_get(httpd_req_t *req)
         cJSON_AddNumberToObject(o, "confidence", l->conf);
         cJSON_AddNumberToObject(o, "attenDb", l->atten_db);
         cJSON_AddNumberToObject(o, "rssi", l->rssi);
+        if (i == 0) {
+            cJSON_AddNumberToObject(o, "anomaly", l->anomaly);
+            cJSON_AddNumberToObject(o, "certainty", l->certainty);
+        }
         cJSON_AddItemToArray(arr, o);
     }
     float spec[DSP_GROUPS];
@@ -124,9 +134,11 @@ static esp_err_t setup_post(httpd_req_t *req)
     bool valid = ssid && wpass && admin && int_field(b, "role", 0, 1, &role)
                  && int_field(b, "nodeId", 0, HUB_LINKS - 1, &node)
                  && (role == CV_ROLE_GATEWAY ? node == 0 : node >= 1);
-    esp_err_t err = valid ? config_provision(role, node, ssid, wpass, admin) : ESP_FAIL;
+    const char *code = text_field(b, "pairCode", 29, 40);
+    esp_err_t err = valid ? config_provision(role, node, ssid, wpass, admin, code) : ESP_FAIL;
     cJSON_Delete(b);
     if (!valid) return web_error(req, "400 Bad Request", "Semak semula input (kata laluan minimum 8 aksara)");
+    if (err == ESP_ERR_INVALID_ARG) return web_error(req, "400 Bad Request", "Kod pasangan tidak sah");
     if (err != ESP_OK) return web_error(req, "500 Internal Server Error", "Gagal menyimpan");
     ok(req);
     vTaskDelay(pdMS_TO_TICKS(800));
@@ -274,6 +286,14 @@ static esp_err_t system_get(httpd_req_t *req)
     cJSON_AddStringToObject(net, "netmask", ns.netmask);
     cJSON_AddNumberToObject(net, "disconnects", ns.disconnects);
     cJSON_AddNumberToObject(net, "lastReason", ns.last_reason);
+    radio_status_t rs;
+    radio_status(&rs);
+    cJSON *radio = cJSON_AddObjectToObject(j, "radioStatus");
+    cJSON_AddBoolToObject(radio, "ready", rs.ready);
+    cJSON_AddNumberToObject(radio, "channel", rs.channel);
+    cJSON_AddNumberToObject(radio, "sent", rs.sent);
+    cJSON_AddNumberToObject(radio, "failed", rs.failed);
+    cJSON_AddNumberToObject(radio, "refused", rs.refused);
     web_add_diagnostics(j);
     return web_send_json(req, j);
 }
@@ -351,6 +371,134 @@ static esp_err_t devices_post(httpd_req_t *req)
     return ok(req);
 }
 
+/* ---- pairing, settings and firmware information ---- */
+static esp_err_t pair_get(httpd_req_t *req)
+{
+    GUARD(req);
+    const cv_config_t *cfg = config_get();
+    cJSON *j = cJSON_CreateObject();
+    cJSON_AddStringToObject(j, "role", cfg->role == CV_ROLE_GATEWAY ? "gateway" : "node");
+    cJSON_AddBoolToObject(j, "paired", cfg->paired);
+    cJSON_AddNumberToObject(j, "channel", cfg->radio_channel);
+    cJSON_AddStringToObject(j, "apPassword", config_ap_password());
+    if (cfg->role == CV_ROLE_GATEWAY) {
+        char code[PAIR_CODE_LEN];
+        pair_encode(cfg->radio_key, cfg->radio_channel, code);
+        cJSON_AddStringToObject(j, "code", code);
+    }
+    return web_send_json(req, j);
+}
+
+/* Gateway: {"channel": n} makes a new key. Node: {"code": "..."} joins. */
+static esp_err_t pair_post(httpd_req_t *req)
+{
+    GUARD(req);
+    cJSON *b = web_read_json(req, 256);
+    esp_err_t err = ESP_ERR_INVALID_ARG;
+    int channel;
+    if (config_get()->role == CV_ROLE_GATEWAY) {
+        if (int_field(b, "channel", 0, RADIO_CH_MAX, &channel)) {
+            const uint32_t zero[7] = {0};          /* a new key makes every old packet useless */
+            err = config_new_pairing(channel);
+            if (err == ESP_OK) err = config_save_blob("replay", zero, sizeof(zero));
+        }
+    } else {
+        const char *code = text_field(b, "code", 29, 40);
+        if (code) err = config_join(code);
+    }
+    cJSON_Delete(b);
+    if (err == ESP_ERR_INVALID_ARG) return web_error(req, "400 Bad Request", "Kod pasangan tidak sah");
+    if (err != ESP_OK) return web_error(req, "500 Internal Server Error", "Gagal menyimpan");
+    ok(req);
+    vTaskDelay(pdMS_TO_TICKS(800));
+    esp_restart();
+    return ESP_OK;
+}
+
+static esp_err_t settings_post(httpd_req_t *req)
+{
+    GUARD(req);
+    cJSON *b = web_read_json(req, 128);
+    int threshold;
+    bool valid = int_field(b, "threshold", 70, 200, &threshold);
+    cJSON_Delete(b);
+    if (!valid) return web_error(req, "400 Bad Request", "Nilai ambang di luar julat");
+    if (config_set_threshold(threshold) != ESP_OK) return web_error(req, "500 Internal Server Error", "Gagal menyimpan");
+    hub_set_threshold(threshold);
+    return ok(req);
+}
+
+#define MANIFEST_MAX 200
+/* Only a plain https address is stored: it also goes into a response header. */
+static bool manifest_valid(const char *url)
+{
+    if (!*url) return true;
+    if (strncmp(url, "https://", 8) != 0 || !url[8] || url[8] == '/') return false;
+    for (const char *c = url; *c; c++)
+        if (*c <= ' ' || *c > '~' || strchr("\"'<>;,\\`", *c)) return false;
+    return true;
+}
+
+static void manifest_load(char out[MANIFEST_MAX + 1])
+{
+    size_t len = MANIFEST_MAX;
+    if (config_load_blob("manifest", out, &len) != ESP_OK) len = 0;
+    out[len] = 0;
+    if (!manifest_valid(out)) out[0] = 0;
+}
+
+void web_manifest_origin(char *out, size_t len)
+{
+    char url[MANIFEST_MAX + 1];
+    manifest_load(url);
+    out[0] = 0;
+    if (!*url) return;
+    size_t n = 8 + strcspn(url + 8, "/?#");
+    if (n >= len) return;
+    memcpy(out, url, n);
+    out[n] = 0;
+}
+
+static esp_err_t firmware_get(httpd_req_t *req)
+{
+    GUARD(req);
+    cJSON *j = cJSON_CreateObject();
+    const esp_app_desc_t *app = esp_app_get_description();
+    cJSON_AddStringToObject(j, "version", app->version);
+    cJSON_AddStringToObject(j, "idf", app->idf_ver);
+    char id[17], url[MANIFEST_MAX + 1];
+    cJSON_AddBoolToObject(j, "signatureRequired", web_ota_key_id(id));
+    cJSON_AddStringToObject(j, "keyId", id);
+    manifest_load(url);
+    cJSON_AddStringToObject(j, "manifestUrl", url);
+    web_add_firmware(j);
+    static fw_entry_t entries[FWLOG_MAX];
+    int n = fwlog_read(entries);
+    static const char *const RESULTS[] = { "", "pending", "confirmed", "rejected", "rolledback" };
+    cJSON *list = cJSON_AddArrayToObject(j, "history");
+    for (int i = 0; i < n; i++) {
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddStringToObject(o, "version", entries[i].version);
+        cJSON_AddStringToObject(o, "result", RESULTS[entries[i].result <= 4 ? entries[i].result : 0]);
+        cJSON_AddStringToObject(o, "reason", entries[i].reason);
+        cJSON_AddNumberToObject(o, "time", entries[i].when);
+        cJSON_AddItemToArray(list, o);
+    }
+    return web_send_json(req, j);
+}
+
+static esp_err_t firmware_post(httpd_req_t *req)
+{
+    GUARD(req);
+    cJSON *b = web_read_json(req, 300);
+    const char *url = text_field(b, "manifestUrl", 0, MANIFEST_MAX);
+    bool valid = url && manifest_valid(url);
+    esp_err_t err = valid ? config_save_blob("manifest", url, strlen(url) + 1) : ESP_FAIL;
+    cJSON_Delete(b);
+    if (!valid) return web_error(req, "400 Bad Request", "Alamat mesti bermula dengan https://");
+    return err == ESP_OK ? ok(req) : web_error(req, "500 Internal Server Error", "Gagal menyimpan");
+}
+
 void api_register(httpd_handle_t server)
 {
     const httpd_uri_t routes[] = {
@@ -365,6 +513,11 @@ void api_register(httpd_handle_t server)
         { .uri = "/api/calibrate", .method = HTTP_POST,   .handler = calibrate_post },
         { .uri = "/api/wifi",      .method = HTTP_POST,   .handler = wifi_post },
         { .uri = "/api/env",       .method = HTTP_GET,    .handler = env_get },
+        { .uri = "/api/pair",      .method = HTTP_GET,    .handler = pair_get },
+        { .uri = "/api/pair",      .method = HTTP_POST,   .handler = pair_post },
+        { .uri = "/api/settings",  .method = HTTP_POST,   .handler = settings_post },
+        { .uri = "/api/firmware",  .method = HTTP_GET,    .handler = firmware_get },
+        { .uri = "/api/firmware",  .method = HTTP_POST,   .handler = firmware_post },
         { .uri = "/api/env",       .method = HTTP_POST,   .handler = env_post },
         { .uri = "/api/events",    .method = HTTP_GET,    .handler = events_get },
         { .uri = "/api/devices",   .method = HTTP_GET,    .handler = devices_get },

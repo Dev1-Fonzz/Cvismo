@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+void nrf24_set_channel(uint8_t channel);   /* before nrf24_init */
 bool nrf24_init(bool receiver);
 bool nrf24_send(const uint8_t data[32]);
 bool nrf24_receive(uint8_t data[32]);

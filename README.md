@@ -1,46 +1,42 @@
-# Cvismo 1.1.0
+# Cvismo 2.0.0
 
-Instrumen sumber terbuka (MIT) untuk sensing WiFi CSI pada **ESP32 klasik (ESP32-WROOM-32, flash 4 MB)**, dengan nod nRF24L01+ (pilihan) dan dashboard dalam pelayar.
+Platform sumber terbuka (MIT) untuk sensing dan eksperimen isyarat WiFi CSI pada **ESP32 klasik (ESP32-WROOM-32, flash 4 MB)**, dengan nod nRF24L01+ (pilihan) dan dashboard dalam pelayar.
 
-> Status keluaran: **ciri dibekukan**, tetapi **NOT READY** untuk dianggap stabil. Firmware belum diuji pada perkakasan sebenar dan ketepatan pengesanan belum diukur. Lihat [laporan ujian](docs/TEST_REPORT.md).
+> Status: **NOT READY** sebagai keluaran stabil. Ujian host, pelayar dan emulator lulus, tetapi firmware belum dijalankan pada perkakasan sebenar dan ketepatan pengesanan belum diukur. Lihat [laporan ujian](docs/TEST_REPORT.md).
 
 ## Kebolehan
 
 - CSI sebenar: amplitud, fasa, air terjun, spektrum turun naik, Doppler, profil lengah, korelasi.
-- Kehadiran dan aktiviti dengan kalibrasi automatik; nafas dan jatuh (eksperimen).
-- Sandbox 3D WebGL: editor bilik, dinding, objek, kedudukan peranti, data pautan sebenar atau rakaman.
-- Rakaman dalam pelayar, main semula, banding sesi, eksport JSON/JSONL/CSV, import dengan semakan CRC32.
-- Laporan nod nRF24 dan imbasan spektrum 2.4 GHz.
-- Diagnostik, sandaran tetapan paparan, OTA dengan rollback, `http://cvismo.local`.
-- Bahasa Melayu dan English. Berfungsi tanpa internet; tiada pustaka atau fon luar.
+- Kecerdasan isyarat: kalibrasi automatik, skor kualiti, keyakinan keputusan, had pengesanan boleh laras, tolak lonjakan mustahil.
+- Sandbox 3D WebGL: editor bilik, putar dan skala, lantai dan siling, data sebenar, main semula, dan mod Simulasi yang dilabel.
+- Eksperimen dan set data: sesi, metadata, sandaran penuh, eksport JSON/JSONL/CSV, semakan CRC32.
+- Makmal radio: saluran, pasangan nod, statistik, sejarah sambungan, imbasan tenaga 2.4 GHz.
+- Pusat firmware: muat naik bertandatangan (ECDSA P-256), kemas kini dalam talian daripada manifest pilihan anda, sejarah, rollback.
+- Kata laluan hotspot unik setiap peranti; kunci radio rawak.
+- Bahasa Melayu dan English. Berfungsi tanpa internet (kecuali kemas kini dalam talian).
 
 Jika data tidak cukup, nilai dipaparkan `--`. Cvismo tidak melukis orang dan tidak mengetahui kedudukan sesiapa.
 
 ## Mula
 
-1. Flash `cvismo-merged-full.bin` pada alamat **0x0**: `esptool.py --chip esp32 write_flash 0x0 cvismo-merged-full.bin`
-2. Sambung ke WiFi `Cvismo Radar XXXX` (kata laluan `cvismo-setup`), buka `http://192.168.4.1`.
-3. Pilih WiFi rumah, cipta kata laluan admin, kemudian buka `http://cvismo.local`.
+1. Flash `cvismo-merged-full.bin` pada alamat **0x0**.
+2. Buka monitor siri (115200 baud) dan baca **kata laluan hotspot** peranti.
+3. Sambung ke WiFi `Cvismo Radar XXXX`, buka `http://192.168.4.1`, pilih WiFi rumah, cipta kata laluan admin.
+4. Buka `http://cvismo.local`.
 
-Butiran: [manual pengguna](docs/USER_MANUAL.md). Pendawaian nRF24: [docs/WIRING.md](docs/WIRING.md).
+[Bina dan flash](docs/BUILD.md) · [Manual](docs/USER_MANUAL.md) · [Naik taraf daripada 1.1.0](docs/OTA.md#naik-taraf-daripada-110)
 
-## Bina
+## Struktur
 
-GitHub: muat naik kandungan ZIP ke akar repositori (termasuk `.github`), tab **Actions**, muat turun artifact `cvismo-merged-full`. Tag `v1.1.0` menerbitkan Release.
-
-Tempatan (ESP-IDF v5.3.2):
-
-    idf.py set-target esp32 build
-    sh tools/merge.sh
-
-## Uji
-
-    sh tests/run.sh                                   # DSP, API, matematik dashboard, terjemahan
-    python3 tests/browser/mock.py &                   # pelayan tiruan (ujian sahaja)
-    node tests/browser/run.js                         # perlu Playwright + Chromium
-    idf.py -C tests/qemu set-target esp32 build       # perlu QEMU Espressif
-    python3 tests/qemu/run.py tests/qemu/build
+| Folder | Isi |
+|---|---|
+| `components/` | config, csi, dsp, hub, net, radio, web (API, OTA, dashboard dalam `www/`) |
+| `main/` | Permulaan firmware |
+| `keys/` | Kunci **awam** untuk menyemak firmware |
+| `tools/` | Tandatangan, manifest, gabung imej, semakan rahsia |
+| `tests/` | Host, pelayar, QEMU |
+| `docs/` | Dokumentasi |
 
 ## Dokumen
 
-[Manual](docs/USER_MANUAL.md) · [API](docs/API.md) · [Arkitektur](docs/ARCHITECTURE.md) · [Pendawaian](docs/WIRING.md) · [Inventori ciri](docs/FEATURE_INVENTORY.md) · [Had diketahui](docs/KNOWN_LIMITATIONS.md) · [Keselamatan](docs/SECURITY_REPORT.md) · [Ujian](docs/TEST_REPORT.md) · [Prestasi](docs/PERFORMANCE.md) · [Rujukan](docs/REFERENCES.md) · [Changelog](CHANGELOG.md) · [Lesen pihak ketiga](THIRD_PARTY_NOTICES.md)
+[Perkakasan](docs/HARDWARE.md) · [Pendawaian](docs/WIRING.md) · [Bina dan flash](docs/BUILD.md) · [OTA dan keluaran](docs/OTA.md) · [Pemulihan](docs/RECOVERY.md) · [Manual](docs/USER_MANUAL.md) · [Penyelesaian masalah](docs/TROUBLESHOOTING.md) · [API](docs/API.md) · [Arkitektur](docs/ARCHITECTURE.md) · [Keselamatan](docs/SECURITY_REPORT.md) · [Ujian](docs/TEST_REPORT.md) · [Laporan build](docs/PERFORMANCE.md) · [Inventori ciri](docs/FEATURE_INVENTORY.md) · [Had diketahui](docs/KNOWN_LIMITATIONS.md) · [Rujukan](docs/REFERENCES.md) · [Changelog](CHANGELOG.md) · [Lesen pihak ketiga](THIRD_PARTY_NOTICES.md)

@@ -11,7 +11,7 @@ const Sandbox = (() => {
   let selected = null, mode = 'room', moving = false, loaded = false, stored = !!keep.get('env');
   let light = keep.get('light');
   if (light === null) light = (navigator.hardwareConcurrency || 8) <= 4;
-  const show = {grid: true, axes: true, walls: true, objects: true, links: true, fresnel: true, labels: true};
+  const show = {grid: true, axes: true, floor: true, ceiling: false, walls: true, objects: true, links: true, fresnel: true, labels: true};
   const view = {yaw: 0.7, pitch: 0.75, dist: 9, target: [2, 0.8, 2.5]};
   let gl = null, buffer, uniforms, canvas, cam, queued = false, lastDraw = 0, lastData = 0, labels = [];
 
@@ -87,9 +87,12 @@ const Sandbox = (() => {
     count = 0;
     labels = [];
     const solids = env.objects.filter((o) => shown(o));
+    if (mode === 'sim') paintFloor(w, d);
+    else if (show.floor) solid({x: w / 2, y: -0.04, z: d / 2, w, h: 0.04, d, ry: 0}, [0.11, 0.13, 0.17], 1);
     solids.filter((o) => Model.TYPES[o.type][6] >= 0.7).forEach((o) => solid(o, Model.TYPES[o.type][5], 1));
     const glassStart = count;
     solids.filter((o) => Model.TYPES[o.type][6] < 0.7).forEach((o) => solid(o, Model.TYPES[o.type][5], Model.TYPES[o.type][6]));
+    if (show.ceiling) solid({x: w / 2, y: h, z: d / 2, w, h: 0.03, d, ry: 0}, [0.45, 0.52, 0.62], 0.16);
     const lineStart = count;
     const grid = [0.17, 0.21, 0.27], frame = [0.34, 0.40, 0.49];
     if (show.grid) {
@@ -109,7 +112,7 @@ const Sandbox = (() => {
     if (router) env.objects.filter((o) => o.type === 'gateway' || o.type === 'node').forEach((o) => {
       const m = linkData(o), a = Model.centre(router), b = Model.centre(o);
       const colour = m ? m.colour : [0.38, 0.42, 0.48];
-      if (show.links) {
+      if (show.links && mode === 'room') {
         /* dashed when there is no measurement for this link */
         const parts = m ? 1 : 16;
         for (let i = 0; i < parts; i += m ? 1 : 2)
@@ -120,7 +123,26 @@ const Sandbox = (() => {
       if (show.fresnel && !light) fresnel(router, o, colour);
     });
     env.objects.filter((o) => shown(o) && ['router', 'gateway', 'node'].includes(o.type)).forEach((o) => labels.push([[o.x, o.y + o.h + 0.12, o.z], o.name, 'dev']));
+    if (mode === 'sim') env.objects.filter((o) => o.type === 'gateway' || o.type === 'node').forEach((o) => {
+      if (!router) return;
+      const a = Model.centre(router), b = Model.centre(o), m = linkData(o);
+      line(a, b, [0.9, 0.92, 0.95], 0.8);
+      labels.push([a.map((v, k) => (v + b[k]) / 2), t('simulasi') + ' ' + Model.predictRssi(env, router, b).toFixed(0) + ' dBm' +
+        (m ? ' · ' + t('diukur') + ' ' + m.rssi.toFixed(0) + ' dBm' : ''), 'link']);
+    });
     return [glassStart, lineStart];
+  }
+
+  /* Predicted RSSI at device height, cell by cell. A simulation, not a survey. */
+  function paintFloor(w, d) {
+    const router = env.objects.find((o) => o.type === 'router');
+    const step = Math.max(light ? 0.4 : 0.2, Math.max(w, d) / (light ? 24 : 48));
+    for (let x = 0; x < w - 1e-6; x += step) for (let z = 0; z < d - 1e-6; z += step) {
+      const x1 = Math.min(w, x + step), z1 = Math.min(d, z + step);
+      const rssi = router ? Model.predictRssi(env, router, [(x + x1) / 2, 0.8, (z + z1) / 2]) : -90;
+      const colour = Charts.rgb(Model.clamp((rssi + 90) / 55, 0, 1));
+      [[x, z], [x, z1], [x1, z1], [x, z], [x1, z1], [x1, z]].forEach(([px, pz]) => vertex([px, -0.01, pz], UP, colour, 1));
+    }
   }
 
   /* Measured amplitude: subcarrier across, time towards the viewer, height and colour = amplitude. */
@@ -197,7 +219,7 @@ const Sandbox = (() => {
     const w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
     if (!w || !h) return;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    const [glass, lines] = mode === 'room' ? buildRoom() : buildSurface();
+    const [glass, lines] = mode === 'surface' ? buildSurface() : buildRoom();
     cam = Model.camera(view, w / h);
     gl.viewport(0, 0, w, h);
     gl.clearColor(0.043, 0.055, 0.067, 1);
@@ -277,7 +299,7 @@ const Sandbox = (() => {
       canvas.setPointerCapture(e.pointerId);
       touches.set(e.pointerId, e);
       start = e; moved = 0; pinch = null; drag = null;
-      if (moving && mode === 'room' && touches.size === 1 && cam) {
+      if (moving && mode !== 'surface' && touches.size === 1 && cam) {
         const o = pickObject(e), at = o && ground(e, o.y + o.h / 2);
         if (o && at) { drag = {o, dx: o.x - at[0], dz: o.z - at[1]}; select(o.id); }
       }
@@ -310,7 +332,7 @@ const Sandbox = (() => {
     });
     const end = (e) => {
       if (!touches.delete(e.pointerId)) return;
-      if (!drag && moved < 8 && e.type === 'pointerup' && mode === 'room' && cam && start) { const o = pickObject(e); select(o ? o.id : null); }
+      if (!drag && moved < 8 && e.type === 'pointerup' && mode !== 'surface' && cam && start) { const o = pickObject(e); select(o ? o.id : null); }
       drag = null; pinch = null;
     };
     canvas.addEventListener('pointerup', end);
@@ -393,7 +415,7 @@ const Sandbox = (() => {
     const now = performance.now();
     if (now - lastData < 200) return;              /* measurements redraw at 5 Hz */
     lastData = now;
-    if (fresh || mode === 'room') { facts(); request(); }
+    if (fresh || mode !== 'surface') { facts(); request(); }
   }
 
   function init() {
@@ -432,12 +454,23 @@ const Sandbox = (() => {
     document.querySelectorAll('[data-mode3d]').forEach((b) => b.addEventListener('click', () => {
       mode = b.dataset.mode3d;
       document.querySelectorAll('[data-mode3d]').forEach((o) => o.classList.toggle('on', o === b));
-      $('#editor').hidden = mode !== 'room';
-      $('#surfaceNote').hidden = mode === 'room';
+      $('#editor').hidden = mode === 'surface';
+      $('#surfaceNote').hidden = mode !== 'surface';
+      $('#simNote').hidden = $('#simScale').hidden = mode !== 'sim';
       frameView();
     }));
     $('#camTop').addEventListener('click', () => frameView('top'));
     $('#camReset').addEventListener('click', () => frameView());
+    $('#camPersp').addEventListener('click', () => { Object.assign(view, {yaw: 0.7, pitch: 0.45}); request(); });
+    [['#rotL', 'ry', -15], ['#rotR', 'ry', 15], ['#scaleDown', 'size', 1 / 1.1], ['#scaleUp', 'size', 1.1]].forEach(([id, what, by]) => $(id).addEventListener('click', () => {
+      const i = env.objects.findIndex((x) => x.id === selected);
+      if (i < 0) return;
+      const o = {...env.objects[i]};
+      if (what === 'ry') o.ry = (o.ry + by) % 360;
+      else ['w', 'h', 'd'].forEach((k) => { o[k] = Math.round(o[k] * by * 1000) / 1000; });
+      env.objects[i] = Model.cleanEnv({version: 1, room: env.room, objects: [o]}).objects[0];
+      changed();
+    }));
     $('#moveBtn').addEventListener('click', () => { moving = !moving; $('#moveBtn').classList.toggle('on', moving); });
     $('#lightMode').checked = light;
     $('#lightMode').addEventListener('change', (e) => { light = e.target.checked; keep.set('light', light); request(); });

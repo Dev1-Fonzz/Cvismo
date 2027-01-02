@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Boots the test firmware in QEMU and exercises the real HTTP API.
-Usage (after `idf.py -C tests/qemu build`): python3 tests/qemu/run.py <build-dir>"""
-import glob, http.client, json, os, pathlib, shutil, subprocess, sys, tempfile, time
+Usage: python3 tests/qemu/run.py <build-dir> <crash-build-dir> <private-key>
+Both builds use CVISMO_OTA_KEY=<matching public key>; the second also CVISMO_QEMU_CRASH=1."""
+import glob, http.client, json, os, pathlib, shutil, socket, subprocess, sys, tempfile, time
 
 BUILD = pathlib.Path(sys.argv[1]).resolve()
+CRASH = pathlib.Path(sys.argv[2]).resolve()
+KEY = pathlib.Path(sys.argv[3]).resolve()
+SIGN = pathlib.Path(__file__).resolve().parents[2] / 'tools/sign.py'
 QEMU = shutil.which('qemu-system-xtensa') or glob.glob(os.path.expanduser(
     os.environ.get('IDF_TOOLS_PATH', '~/.espressif') + '/tools/qemu-xtensa/*/qemu/bin/qemu-system-xtensa'))[0]
 WORK = pathlib.Path(tempfile.mkdtemp())
@@ -42,11 +46,43 @@ def restarted(proc):
     proc.wait(timeout=60)
     return boot()
 
-def call(method, path, body=None, cookie=None, csrf=True, raw=None):
+def signed(image, key=KEY):
+    src, out = WORK / 'in.bin', WORK / 'out.bin'
+    src.write_bytes(image)
+    subprocess.run([sys.executable, str(SIGN), 'sign', str(key), str(src), str(out)], check=True)
+    return out.read_bytes()
+
+def cut_upload(data, cookie):
+    """Send half of a firmware file, then drop the connection."""
+    c = socket.create_connection(('127.0.0.1', PORT), timeout=20)
+    c.sendall((f'POST /api/ota HTTP/1.1\r\nHost: x\r\nX-Cvismo: 1\r\nCookie: {cookie}\r\n'
+               f'Content-Length: {len(data)}\r\n\r\n').encode())
+    c.sendall(data[:len(data) // 2])
+    time.sleep(3)
+    c.close()
+    time.sleep(3)
+
+def crash_boot():
+    start = LOG.stat().st_size
+    proc = subprocess.Popen([QEMU, '-nographic', '-no-reboot', '-machine', 'esp32', '-drive', f'file={FLASH},if=mtd,format=raw',
+                             '-global', 'driver=timer.esp32.timg,property=wdt_disable,value=true',
+                             '-nic', f'user,model=open_eth,hostfwd=tcp:127.0.0.1:{PORT}-:80'],
+                            stdin=subprocess.DEVNULL, stdout=open(LOG, 'ab'), stderr=subprocess.STDOUT)
+    proc.wait(timeout=90)
+    return LOG.read_bytes()[start:].decode(errors='replace')
+
+def firmware(cookie):
+    return call('GET', '/api/firmware', cookie=cookie)[1]
+
+def login():
+    return call('POST', '/api/login', {'password': ADMIN})[2].split(';')[0]
+
+def call(method, path, body=None, cookie=None, csrf=True, raw=None, extra=None):
     c = http.client.HTTPConnection('127.0.0.1', PORT, timeout=20)
     head = {}
     if csrf: head['X-Cvismo'] = '1'
     if cookie: head['Cookie'] = cookie
+    head.update(extra or {})
     data = raw if raw is not None else (json.dumps(body) if body is not None else None)
     c.request(method, path, data, head)
     r = c.getresponse()
@@ -84,6 +120,8 @@ try:
     check('setup without CSRF header', '403', code, code == 403)
     code = call('POST', '/api/setup', dict(setup, adminPassword='x'))[0]
     check('setup with short password', '400', code, code == 400)
+    code = call('POST', '/api/setup', dict(setup, role=1, nodeId=1, pairCode='AAAAAA-AAAAAA-AAAAAA-AAAAAA-AAAAA'))[0]
+    check('node setup with a wrong pairing code', '400', code, code == 400)
     code = call('POST', '/api/setup', setup)[0]
     check('setup accepted', '200', code, code == 200)
     proc, start = restarted(proc)
@@ -130,31 +168,81 @@ try:
     code = call('POST', '/api/env', env, cookie, csrf=False)[0]
     check('change without CSRF header', '403', code, code == 403)
 
-    code, out, _ = call('POST', '/api/ota', None, cookie, raw=b'not a firmware image' * 40)
-    check('OTA refuses junk', '400', code, code == 400)
+    pair = call('GET', '/api/pair', cookie=cookie)[1]
+    check('unique hotspot password and pairing code', '10 characters, 34-char code', (len(pair['apPassword']), len(pair['code'])),
+          len(pair['apPassword']) == 10 and len(pair['code']) == 33 and pair['apPassword'] != 'cvismo-setup')
+    fw = firmware(cookie)
+    check('firmware identity', 'signature required', (fw['version'], fw['slot'], fw['signatureRequired'], fw['keyId']),
+          fw['signatureRequired'] is True and len(fw['keyId']) == 16 and fw['slot'] == 'ota_0')
+
+    def refused(name, data, word, headers=None):
+        code, out, _ = call('POST', '/api/ota', None, cookie, raw=data, extra=headers)
+        text = out if isinstance(out, str) else out.decode(errors='replace') if isinstance(out, bytes) else out.get('error', '')
+        check('OTA refuses ' + name, '400 ' + word, (code, text), code == 400 and word in text)
+
     image = (BUILD / 'cvismo.bin').read_bytes()
-    damaged = bytearray(image); damaged[len(image) // 2] ^= 0xFF
-    code, out, _ = call('POST', '/api/ota', None, cookie, raw=bytes(damaged))
-    check('OTA refuses damaged image', '400', code, code == 400)
+    good = signed(image)
+    other = WORK / 'other.pem'
+    subprocess.run([sys.executable, str(SIGN), 'keygen', str(other), str(WORK / 'other.pub')], check=True)
+    damaged = bytearray(good); damaged[len(image) // 2] ^= 0xFF
+    older = image.replace(b'2.0.0-test', b'1.0.0-test', 1)
+    refused('junk', b'not a firmware image' * 40, 'Bukan firmware')
+    refused('an unsigned image', image, 'Tandatangan')
+    refused('the wrong key', signed(image, other), 'Tandatangan')
+    refused('a tampered image', bytes(damaged), '')
+    refused('an older version', signed(older), 'lebih lama')
+    cut_upload(good, cookie)
     code = call('GET', '/api/status', cookie=cookie)[0]
-    check('running after refused updates', '200', code, code == 200)
+    check('running after refused and interrupted updates', '200', code, code == 200)
+    history = firmware(cookie)['history']
+    check('history records refusals', 'rejected entries with reasons', [h['reason'] for h in history],
+          len(history) >= 6 and all(h['result'] == 'rejected' and h['reason'] for h in history)
+          and history[-1]['reason'] == 'Muat naik terputus')
+    stack = {t['name']: t['stackFree'] for t in call('GET', '/api/system', cookie=cookie)[1]['tasks']}.get('httpd', 0)
+    check('HTTP task stack after signature checks', '> 1024 bytes free', stack, stack > 1024)
 
     # Good image: lands in the other slot; cutting power before confirmation rolls back.
-    code = call('POST', '/api/ota', None, cookie, raw=image)[0]
-    check('OTA accepts valid image', '200', code, code == 200)
+    code = call('POST', '/api/ota', None, cookie, raw=good, extra={'X-Time': '1800000000'})[0]
+    check('OTA accepts a signed image', '200', code, code == 200)
     proc, start = restarted(proc); time.sleep(1)
     check('boots the new slot', 'ota_1', slot(start), slot(start) == 'ota_1')
     stop(proc)
     proc, start = boot(); time.sleep(1)
     check('unconfirmed image rolled back after power cut', 'ota_0', slot(start), slot(start) == 'ota_0')
+    cookie = login()
+    last = firmware(cookie)['history'][-1]
+    check('history records the rollback', 'rolledback', last, last['result'] == 'rolledback' and last['time'] == 1800000000)
 
-    # Same again, but let it confirm itself.
-    cookie = call('POST', '/api/login', {'password': ADMIN})[2].split(';')[0]
-    call('POST', '/api/ota', None, cookie, raw=image)
+    # A signed image that crashes while starting must not brick the device.
+    code = call('POST', '/api/ota', None, cookie, raw=signed((CRASH / 'cvismo.bin').read_bytes()))[0]
+    check('OTA accepts the crashing test image', '200', code, code == 200)
+    proc.wait(timeout=60)
+    text = crash_boot()
+    check('new image crashes on first boot', 'deliberate abort', 'crashing on purpose' in text, 'crashing on purpose' in text)
+    crash_end = LOG.stat().st_size
+    proc, start = boot(); time.sleep(1)
+    check('crash on first boot rolls back', 'ota_0', slot(start), slot(start) == 'ota_0')
+    cookie = login()
+    fw = firmware(cookie)
+    check('rollback is reported', 'rolledback and invalid version', (fw['history'][-1]['result'], fw.get('invalidVersion')),
+          fw['history'][-1]['result'] == 'rolledback' and fw.get('invalidVersion') == '2.0.0-test')
+
+    # Same again with a good image, but let it confirm itself.
+    call('POST', '/api/ota', None, cookie, raw=good)
     proc, start = restarted(proc); time.sleep(40)
     stop(proc)
     proc, start = boot(); time.sleep(1)
     check('confirmed image kept after power cut', 'ota_1', slot(start), slot(start) == 'ota_1')
+    cookie = login()
+    last = firmware(cookie)['history'][-1]
+    check('history records the confirmation', 'confirmed', last['result'], last['result'] == 'confirmed')
+    old = pair['code']
+    code = call('POST', '/api/pair', {'channel': 40}, cookie)[0]
+    check('new pairing key', '200', code, code == 200)
+    proc, start = restarted(proc)
+    cookie = login()
+    pair = call('GET', '/api/pair', cookie=cookie)[1]
+    check('pairing code changed, channel kept', 'new code on channel 40', pair['channel'], pair['code'] != old and pair['channel'] == 40)
 
     cookie = call('POST', '/api/login', {'password': ADMIN})[2].split(';')[0]
     saved = call('GET', '/api/env', cookie=cookie)[1]
@@ -179,7 +267,9 @@ try:
     heap1 = call('GET', '/api/status', cookie=cookie)[1]['heap']
     y = call('GET', '/api/system', cookie=cookie)[1]
     check('heap stable over 600 requests', 'loss < 4 KB', f'{heap0} -> {heap1}, minimum {y["minHeap"]}', heap0 - heap1 < 4096)
-    text = LOG.read_text(errors='replace')
+    log = LOG.read_bytes()
+    first = log.find(b'QEMU crashing on purpose')
+    text = (log[:first - 20000 if first > 20000 else 0] + log[crash_end:]).decode(errors='replace')
     bad = [w for w in ('Guru Meditation', 'stack overflow', 'CORRUPT HEAP', 'abort()') if w in text]
     check('no panic in serial log', 'none', bad, not bad)
 finally:

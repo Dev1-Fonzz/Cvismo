@@ -1,6 +1,6 @@
 # Kajian repositori rujukan
 
-Disemak pada 2026-12-27 daripada salinan kod sumber. Semakan bermaksud membaca bahagian yang berkaitan, bukan audit penuh.
+Disemak daripada salinan kod sumber. Semakan bermaksud membaca bahagian yang berkaitan, bukan audit penuh.
 **Tiada kod sumber daripada mana-mana repositori ini disalin ke dalam Cvismo.**
 
 | Repositori (commit) | Lesen | Perkakasan / kebergantungan | Keputusan |

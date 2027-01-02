@@ -5,7 +5,7 @@ const Views = (() => {
   const ACTIVITY = ['Kosong', 'Diam', 'Perlahan', 'Jalan'];
   const ENTITY = ['Tiada entiti', 'Manusia', 'Mesin berkala', 'Ruang berubah', 'Tidak dikenal pasti'];
   const QUALITY = ['Tiada data', 'Lemah', 'Sederhana', 'Baik'];
-  let guard = false, audio = null, lastBeep = 0;
+  let guard = false, audio = null, lastBeep = 0, touched = false, pairing = null;
   const linkName = (id) => id ? t('Nod') + ' ' + id : t('Utama');
 
   /* Short beep while guard mode sees somebody. The page must stay open. */
@@ -77,6 +77,14 @@ const Views = (() => {
         [t('Faktor K (anggaran)'), na(live, ph[5].toFixed(0) + ' dB')],
         [t('Kelajuan (anggaran)'), na(live && ph[6] > 0, ph[6].toFixed(1) + ' m/s')]]);
     }
+    if (S.tab === 'live') {
+      const sure = known && self.certainty !== undefined;
+      table($('#intel'), [[t('Skor kualiti isyarat'), live ? q.score + ' / 100' : '--'],
+        [t('Perubahan berbanding had'), sure ? (self.anomaly * 100).toFixed(0) + ' %' : '--'],
+        [t('Keyakinan keputusan'), sure ? self.certainty + ' / 100' : '--'],
+        [t('Lonjakan mustahil ditolak'), q.outliers]]);
+      if (!touched) { $('#threshold').value = st.threshold; $('#thresholdText').textContent = st.threshold + '%'; }
+    }
     if (S.tab === 'radio') {
       table($('#geometry'), links.map((l) => {
         const d = Model.rssiMetres(l.rssi);
@@ -88,11 +96,14 @@ const Views = (() => {
   }
 
   async function loadEvents() {
-    if (S.tab !== 'live') return;
+    if (S.tab !== 'live' && S.tab !== 'radio') return;
     const r = await api('/api/events');
-    const names = ['Kosong semula', 'Kehadiran', 'Mungkin jatuh'];
-    listTable($('#events'), r.events.slice(-10).reverse().map(([at, node, type]) => [t(names[type]), linkName(node),
-      new Date(Date.now() - (r.now - at) * 1000).toLocaleTimeString()]), ['Kejadian', 'Pautan', 'Masa'], 'Belum ada kejadian');
+    const names = ['Kosong semula', 'Kehadiran', 'Mungkin jatuh', 'Nod disambung', 'Nod terputus'];
+    const rows = (list) => list.slice().reverse().map(([at, node, type]) => [t(names[type]), linkName(node),
+      new Date(Date.now() - (r.now - at) * 1000).toLocaleTimeString()]);
+    const head = ['Kejadian', 'Pautan', 'Masa'];
+    if (S.tab === 'live') listTable($('#events'), rows(r.events.slice(-10)), head, 'Belum ada kejadian');
+    else listTable($('#nodeHistory'), rows(r.events.filter((e) => e[2] > 2)), head, 'Belum ada kejadian');
   }
 
   function renderSystem() {
@@ -104,7 +115,9 @@ const Views = (() => {
         [t('Memori bebas / terendah'), kb(st.heap) + ' / ' + kb(sy.minHeap)],
         [t('Baris gilir CSI (kini / puncak / saiz)'), sy.queue ? [sy.queue.waiting, sy.queue.peak, sy.queue.size].join(' / ') : '--'],
         [t('Bingkai CSI'), q.fps.toFixed(1) + ' /s'], [t('Bingkai diterima'), q.frames],
-        [t('Dibuang (baris gilir)'), q.dropped], [t('Ditolak (format)'), q.rejected],
+        [t('Dibuang (baris gilir)'), q.dropped], [t('Ditolak (format)'), q.rejected], [t('Lonjakan mustahil ditolak'), q.outliers],
+        [t('Storan tetapan'), sy.store ? sy.store.used + ' / ' + sy.store.total : '--'],
+        [t('But sebab: kuasa / perisian / ralat / watchdog / voltan'), sy.resets ? [sy.resets.power, sy.resets.software, sy.resets.panic, sy.resets.watchdog, sy.resets.brownout].join(' / ') : '--'],
         [t('RSSI WiFi'), q.level ? q.rssi + ' dBm' : '--'], ['nRF24L01', t(st.radio ? 'Dikesan' : 'Tiada')],
         [t('Masa hidup'), Math.floor(st.uptime / 3600) + ' h ' + Math.floor(st.uptime % 3600 / 60) + ' m'], [t('But terakhir'), t(sy.reset)]]);
       const warn = [];
@@ -132,6 +145,9 @@ const Views = (() => {
         [t('Slot / keadaan OTA'), (sy.slot || '--') + ' / ' + (sy.otaState || '--')]]);
     }
     if (S.tab !== 'radio') return;
+    const rs = sy.radioStatus || {};
+    table($('#radioTable'), [[t('Status'), t(rs.ready ? 'Dikesan' : 'Tiada')], [t('Saluran radio'), rs.ready ? rs.channel + ' (' + (2400 + rs.channel) + ' MHz)' : '--'],
+      [t('Paket dihantar / gagal'), (rs.sent ?? '--') + ' / ' + (rs.failed ?? '--')], [t('Paket ditolak (main semula)'), rs.refused ?? '--']]);
     listTable($('#nodes'), sy.nodes.map((n) => [n.id, n.received, n.lost, n.fps + '/s', n.retries, n.failed, n.age + ' s']),
       ['Nod', 'Terima', 'Hilang', 'CSI', 'Ulang', 'Gagal', 'Umur'], 'Tiada laporan nod');
     if (!sy.spectrum) {
@@ -145,6 +161,37 @@ const Views = (() => {
     Charts.plot($('#cChan'), {xmin: 0.5, xmax: 13.5, xlabel: t('saluran'), ymin: 0, ymax: Math.max(10, ...chan), ylabel: t('% purata'), bars: {x: chan.map((_, i) => i + 1), y: chan, width: 1}});
     const best = [1, 6, 11].reduce((a, b) => chan[b - 1] < chan[a - 1] ? b : a);
     $('#rfNote').textContent = sy.sweeps + ' ' + t('imbasan') + '. ' + t('Saluran paling lengang antara 1, 6 dan 11 di lokasi nRF24:') + ' ' + best;
+  }
+
+  /* ---- device credentials and pairing ---- */
+  async function loadPairing() {
+    pairing = await api('/api/pair');
+    const gateway = pairing.role === 'gateway';
+    $('#pairGateway').hidden = !gateway;
+    $('#pairNode').hidden = gateway;
+    if (gateway && document.activeElement !== $('#radioChannel')) $('#radioChannel').value = pairing.channel;
+  }
+  function tab(name) {
+    if (name === 'radio') loadPairing().then(loadEvents).catch((e) => say(e.message));
+    if (name === 'live') loadEvents().catch((e) => say(e.message));
+    if (name === 'firmware') Firmware.load();
+    if (name !== 'radio') $('#pairCode').hidden = true;
+    if (name !== 'system') $('#apPass').textContent = '--';
+  }
+  function initSecurity() {
+    $('#threshold').addEventListener('input', (e) => { touched = true; $('#thresholdText').textContent = e.target.value + '%'; });
+    $('#thresholdSave').addEventListener('click', async () => {
+      await run(() => api('/api/settings', 'POST', {threshold: +$('#threshold').value}), 'Disimpan');
+      touched = false;
+    });
+    $('#apShow').addEventListener('click', () => run(async () => { await loadPairing(); $('#apPass').textContent = pairing.apPassword; }));
+    $('#pairShow').addEventListener('click', () => run(async () => { await loadPairing(); $('#pairCode').textContent = pairing.code; $('#pairCode').hidden = false; }));
+    $('#pairNew').addEventListener('click', () => {
+      const channel = Number($('#radioChannel').value);
+      if (!Number.isInteger(channel) || channel < 0 || channel > 83) return say('Nilai di luar julat');
+      if (confirm(t('Semua nod perlu dipasangkan semula. Teruskan?'))) run(() => api('/api/pair', 'POST', {channel}), 'Disimpan. Cvismo dimulakan semula.');
+    });
+    $('#pairJoin').addEventListener('click', () => run(() => api('/api/pair', 'POST', {code: $('#joinCode').value.trim()}), 'Disimpan. Cvismo dimulakan semula.'));
   }
 
   /* ---- forms ---- */
@@ -187,10 +234,11 @@ const Views = (() => {
   }
 
   function init() {
+    initSecurity();
     document.querySelectorAll('.rescan').forEach((b) => b.addEventListener('click', () => scanNetworks(b.closest('form'))));
     document.querySelectorAll('.ssidText').forEach((i) => i.addEventListener('input', () => pick(i.closest('form'), i.value)));
     const role = $('#setup').elements.role, nodeField = $('#setup').elements.nodeId.parentElement;
-    const syncRole = () => { nodeField.hidden = role.value === '0'; };
+    const syncRole = () => { nodeField.hidden = $('#pairField').hidden = role.value === '0'; };
     role.addEventListener('change', syncRole);
     syncRole();
     $('#setup').addEventListener('submit', (e) => {
@@ -199,6 +247,8 @@ const Views = (() => {
       if (!f.ssid) return say('Pilih rangkaian WiFi dahulu');
       f.role = Number(f.role);
       f.nodeId = f.role ? Number(f.nodeId) : 0;
+      if (f.role && !f.pairCode.trim()) return say('Masukkan kod pasangan daripada peranti utama');
+      if (!f.role) delete f.pairCode;
       const url = 'http://' + (f.nodeId ? 'cvismo-' + f.nodeId : 'cvismo') + '.local';
       run(() => api('/api/setup', 'POST', f), t('Disimpan. Sambung ke WiFi rumah, kemudian buka') + ' ' + url);
     });
@@ -211,26 +261,6 @@ const Views = (() => {
       const f = Object.fromEntries(new FormData(e.target));
       if (!f.ssid) return say('Pilih rangkaian WiFi dahulu');
       if (confirm(t('Tukar WiFi dan mulakan semula?') + ' ' + f.ssid)) run(() => api('/api/wifi', 'POST', f), 'Disimpan. Cvismo dimulakan semula.');
-    });
-    $('#ota').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const file = e.target.elements.file.files[0];
-      if (!file || !confirm(t('Pasang dan mulakan semula?') + ' ' + file.name)) return;
-      const xhr = new XMLHttpRequest(), bar = $('#otaBar'), send = e.target.querySelector('button');
-      xhr.open('POST', '/api/ota');
-      xhr.setRequestHeader('X-Cvismo', '1');
-      xhr.upload.onprogress = (p) => { bar.value = 100 * p.loaded / p.total; };
-      xhr.onloadend = () => {
-        send.disabled = false;
-        bar.hidden = true;
-        if (xhr.status === 200) return say('Dipasang. Tunggu 30 saat, kemudian log masuk semula.');
-        let text = 'Muat naik gagal';
-        try { text = JSON.parse(xhr.responseText).error || text; } catch (x) { /* no reply */ }
-        say(text);
-      };
-      send.disabled = true;
-      bar.hidden = false;
-      xhr.send(file);
     });
     /* Configuration backup: what the user made. Passwords never leave the device. */
     $('#backupBtn').addEventListener('click', () => download('cvismo-backup-' + stamp() + '.json',
@@ -266,5 +296,5 @@ const Views = (() => {
     $('#logout').addEventListener('click', () => run(() => api('/api/logout', 'POST')).then(poll));
   }
 
-  return {init, render, renderSystem, loadEvents, scanNetworks};
+  return {init, render, renderSystem, loadEvents, scanNetworks, tab};
 })();

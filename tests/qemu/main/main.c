@@ -6,6 +6,8 @@
 #include "config.h"
 #include "hub.h"
 #include "web.h"
+#include "fwlog.h"
+#include <stdlib.h>
 #include "esp_eth.h"
 #include "esp_event.h"
 #include "esp_heap_caps.h"
@@ -63,6 +65,11 @@ static void report_task(void *arg)
 void app_main(void)
 {
     config_init();
+    fwlog_boot(esp_ota_get_running_partition()->label);
+#ifdef QEMU_CRASH
+    printf("QEMU crashing on purpose\n");
+    abort();
+#endif
     hub_init();
     start_ethernet();
     web_start();
@@ -71,5 +78,6 @@ void app_main(void)
     printf("QEMU ready slot=%s\n", esp_ota_get_running_partition()->label);
     vTaskDelay(pdMS_TO_TICKS(30000));
     esp_ota_mark_app_valid_cancel_rollback();
+    fwlog_confirm(esp_ota_get_running_partition()->label);
     printf("QEMU image confirmed\n");
 }

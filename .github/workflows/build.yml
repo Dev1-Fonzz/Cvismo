@@ -1,6 +1,8 @@
 name: Build firmware
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -10,9 +12,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Secret scan
+        run: python3 tools/check_secrets.py
       - name: Test libraries
         run: sudo apt-get update && sudo apt-get install -y libcjson-dev
-      - name: Host tests (DSP, API, dashboard maths, real captures)
+      - name: Host tests (DSP, API, pairing, replay, signing, dashboard, real captures)
         run: sh tests/run.sh
   build:
     needs: test
@@ -27,6 +31,22 @@ jobs:
           idf.py set-target esp32 build
           sh tools/merge.sh
           idf.py size
+      # The private key exists only as a repository secret and in this step.
+      - name: Sign the update file
+        shell: bash
+        env:
+          CVISMO_SIGNING_KEY: ${{ secrets.CVISMO_SIGNING_KEY }}
+        run: |
+          if [ -z "$CVISMO_SIGNING_KEY" ]; then
+            echo "::warning::CVISMO_SIGNING_KEY is not set. The update file is UNSIGNED and devices will refuse it over the dashboard."
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$CVISMO_SIGNING_KEY" > "$RUNNER_TEMP/key.pem"
+          trap 'rm -f "$RUNNER_TEMP/key.pem"' EXIT
+          python3 tools/sign.py sign "$RUNNER_TEMP/key.pem" build/cvismo.bin build/cvismo-ota-esp32.bin
+          python3 tools/sign.py verify keys/ota_public.pem build/cvismo-ota-esp32.bin
+          cd build && sha256sum cvismo-ota-esp32.bin > cvismo-ota-esp32.bin.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: cvismo-merged-full
@@ -35,7 +55,7 @@ jobs:
             build/cvismo-merged-full.bin*
           if-no-files-found: error
   release:
-    # Push a tag such as v1.0.0 to publish a GitHub release with the firmware.
+    # Push a tag such as v2.0.0 to publish a signed release and the update manifest.
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
@@ -43,11 +63,35 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           path: out
           merge-multiple: true
-      - name: Publish
+      - name: Check tag and signature
+        run: |
+          version=$(sed -n 's/^set(PROJECT_VER "\(.*\)")$/\1/p' CMakeLists.txt)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "Tag does not match PROJECT_VER $version"; exit 1; }
+          python3 tools/sign.py verify keys/ota_public.pem out/cvismo-ota-esp32.bin
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" out/* LICENSE THIRD_PARTY_NOTICES.md --generate-notes
+      # Browsers may read raw.githubusercontent.com from another origin; release assets do not allow it.
+      - name: Publish update manifest
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          base="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/firmware-releases"
+          awk -v v="$version" '$0 ~ "^## " v {on=1; next} on && /^## / {exit} on' CHANGELOG.md > "$RUNNER_TEMP/notes.txt"
+          python3 tools/manifest.py out/cvismo-ota-esp32.bin "$version" "$base/cvismo-ota-$version.bin" \
+            "$RUNNER_TEMP/notes.txt" "$RUNNER_TEMP/manifest.json"
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          if git fetch origin firmware-releases; then git checkout firmware-releases
+          else git checkout --orphan firmware-releases && git rm -rfq .; fi
+          cp out/cvismo-ota-esp32.bin "cvismo-ota-$version.bin"
+          cp "$RUNNER_TEMP/manifest.json" manifest.json
+          git add "cvismo-ota-$version.bin" manifest.json
+          git commit -m "firmware $version"
+          git push origin firmware-releases

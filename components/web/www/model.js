@@ -82,6 +82,17 @@ const Model = (() => {
   const rssiMetres = (rssi) => clamp(10 ** ((-40 - rssi) / 25), 1, 30);
   const fresnelRadius = (metres) => Math.sqrt(0.123 * metres) / 2;
 
+  /* ---- simulation: assumed losses, never measurements ---- */
+  const WALL_DB = {wall: 6, door: 3, window: 2, metal: 15, furniture: 3, block: 4};
+  /* Log-distance path loss (-40 dBm at 1 m, exponent 2.5) plus a fixed loss per
+     object the straight line crosses. Reflections and diffraction are ignored. */
+  function predictRssi(env, from, point) {
+    const probe = {type: 'gateway', x: point[0], y: point[1], z: point[2], w: 0, h: 0, d: 0, ry: 0};
+    const metres = Math.max(0.3, distance(from, probe));
+    const loss = blockers(env, from, probe).reduce((sum, o) => sum + (WALL_DB[o.type] || 0), 0);
+    return -40 - 25 * Math.log10(metres) - loss;
+  }
+
   /* ---- camera ---- */
   function camera(view, aspect) {
     const {yaw, pitch, dist, target} = view;
@@ -121,7 +132,7 @@ const Model = (() => {
     noise_floor: f.noise, label: s.label, session: s.name, environment: s.env, iq_hex: f.iq})).join('\n') + '\n';
 
   const toJson = (s) => JSON.stringify({schema: 'cvismo.session.v1', name: s.name, label: s.label, environment: s.env,
-    started: s.started, lost: s.lost, frameCount: s.frames.length, iqCrc32: checksum(s.frames), frames: s.frames});
+    started: s.started, lost: s.lost, expId: s.expId || 0, notes: s.notes || '', frameCount: s.frames.length, iqCrc32: checksum(s.frames), frames: s.frames});
 
   const csvText = (v) => { const s = String(v); const safe = /^[=+\-@]/.test(s) ? "'" + s : s; return '"' + safe.replace(/"/g, '""') + '"'; };
   function toCsv(s, parse, subcarriers) {
@@ -155,7 +166,8 @@ const Model = (() => {
     let lost = 0;
     for (let i = 1; i < frames.length; i++) if (frames[i].seq > frames[i - 1].seq + 1) lost += frames[i].seq - frames[i - 1].seq - 1;
     return {session: {name: String(meta.name || fileName).slice(0, 40), label: String(meta.label || '').slice(0, 40),
-      env: String(meta.environment || '').slice(0, 24), started: meta.started || '', lost, frames}, problems};
+      env: String(meta.environment || '').slice(0, 24), started: String(meta.started || '').slice(0, 30),
+      expId: Number.isFinite(meta.expId) ? meta.expId : 0, notes: String(meta.notes || '').slice(0, 500), lost, frames}, problems};
   }
 
   /* Amplitude fluctuation over the newest 2 s, computed in the browser. */
@@ -172,6 +184,6 @@ const Model = (() => {
   }
 
   return {TYPES, MAX_OBJECTS, object, defaultEnv, cleanEnv, centre, hit, blockers, distance, rssiMetres, fresnelRadius,
-    camera, ray, project, crc32, checksum, validFrame, toJsonl, toJson, toCsv, fromFile, motion, clamp};
+    predictRssi, WALL_DB, camera, ray, project, crc32, checksum, validFrame, toJsonl, toJson, toCsv, fromFile, motion, clamp};
 })();
 if (typeof module !== 'undefined') module.exports = Model;

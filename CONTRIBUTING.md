@@ -1,6 +1,6 @@
 # Menyumbang
 
-Ciri dibekukan pada 1.1.0: terima pembaikan keselamatan, pepijat kritikal dan keserasian.
+Terima pembaikan dan penambahbaikan yang boleh diuji. Perubahan API, format atau partisi perlu nota migrasi.
 
 1. Fork, buat cabang, hantar pull request.
 2. `sh tests/run.sh` mesti lulus dan sasaran `esp32` mesti dibina. Perubahan dashboard: jalankan `tests/browser/run.js`.

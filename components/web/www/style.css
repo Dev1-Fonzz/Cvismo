@@ -47,7 +47,7 @@ td,th{padding:6px 0;border-bottom:1px solid var(--line);text-align:left}
 td+td,th+th{text-align:right;font-family:var(--mono);padding-left:8px}
 th{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
 label{display:block;margin:10px 0;color:var(--mute);font-size:12px}
-input,select{display:block;width:100%;margin-top:5px;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--ink);font:inherit}
+textarea{resize:vertical}input,select,textarea{display:block;width:100%;margin-top:5px;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--ink);font:inherit}
 input:focus,select:focus,button:focus-visible{outline:2px solid var(--a);outline-offset:1px}
 details summary{color:var(--a);cursor:pointer;font-size:12px}
 progress{width:100%}
@@ -64,7 +64,7 @@ progress{width:100%}
 #msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:5;width:max-content;max-width:90%;margin:0;padding:9px 16px;background:#1a212a;border:1px solid var(--line);border-radius:6px}
 #sheet{position:fixed;inset:0;z-index:10;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.65);padding:12px}
 
-header,nav{position:relative}
+header,nav{position:relative}header{gap:8px}@media(max-width:400px){.brand,.headtools{gap:6px}h1{letter-spacing:.08em}}
 h2>span{flex:none}h2 button.i{margin-left:auto}
 em.g,em.source{font:600 9px var(--mono);font-style:normal;letter-spacing:.06em;border:1px solid;border-radius:3px;padding:1px 5px;text-transform:uppercase}
 em.g{color:var(--a)}em.source.m{color:var(--ok)}em.source.e{color:#bb8cff}em.source.x{color:var(--mute)}
@@ -102,3 +102,12 @@ input[type=range]{padding:0}
 .panel,.split>*,.grid>*{min-width:0}
 h2{flex-wrap:wrap}
 .split:has(#editor[hidden]){grid-template-columns:minmax(0,1fr)}.split>.panel:has(#editor[hidden]){display:none}
+.secret{font:600 14px var(--mono);letter-spacing:.06em;word-break:break-all;user-select:all;margin:8px 0}
+.pre{white-space:pre-wrap;word-break:break-word}
+#fwHistory td,#fwHistory th{padding-right:6px}
+a{color:var(--a)}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.legend span{font:600 9px var(--mono);text-transform:uppercase;border:1px solid;border-radius:3px;padding:1px 6px}
+.legend .m{color:var(--ok)}.legend .e{color:var(--warn)}.legend .g{color:var(--a)}.legend .s{color:#f0883e}.legend .r{color:#bb8cff}
+#usageBar{height:8px}
+@media(prefers-reduced-motion:no-preference){main>section{animation:in .16s ease-out}@keyframes in{from{opacity:0}to{opacity:1}}}

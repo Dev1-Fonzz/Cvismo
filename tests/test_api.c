@@ -12,13 +12,23 @@
 #include "hub.h"
 #include "radio.h"
 #include "env.h"
+#include "fwlog.h"
 
-static httpd_uri_t routes[32];
+static httpd_uri_t routes[48];
 static int route_count, provisions, wifi_changes, calibrations;
 static int64_t now_us = 1000000;
 static cv_config_t cfg = { .provisioned = true, .ssid = "Rumah" };
-static char stored[ENV_MAX_BYTES + 1];
-static size_t stored_len;
+static struct { char key[12]; char data[ENV_MAX_BYTES + 1]; size_t len; } blobs[8];
+static int pairings, joins, threshold_set;
+static char joined_code[48];
+static size_t blob_find(const char *k, bool make)
+{
+    size_t i = 0;
+    while (i < 8 && blobs[i].key[0] && strcmp(blobs[i].key, k)) i++;
+    assert(i < 8);
+    if (make) snprintf(blobs[i].key, sizeof(blobs[i].key), "%s", k);
+    return i;
+}
 
 /* ---- fake platform ---- */
 int64_t esp_timer_get_time(void) { return now_us; }
@@ -80,12 +90,34 @@ void web_add_diagnostics(cJSON *j) { (void)j; }
 
 const cv_config_t *config_get(void) { return &cfg; }
 bool config_check_password(const char *p) { return !strcmp(p, "rahsia-admin"); }
-esp_err_t config_provision(uint8_t a, uint8_t b, const char *c, const char *d, const char *e)
-{ (void)a; (void)b; (void)c; (void)d; (void)e; provisions++; return ESP_OK; }
+esp_err_t config_provision(uint8_t a, uint8_t b, const char *c, const char *d, const char *e, const char *f)
+{ (void)a; (void)b; (void)c; (void)d; (void)e; (void)f; provisions++; return ESP_OK; }
 esp_err_t config_set_wifi(const char *s, const char *p) { (void)s; (void)p; wifi_changes++; return ESP_OK; }
-esp_err_t config_save_blob(const char *k, const void *d, size_t n) { (void)k; memcpy(stored, d, n); stored_len = n; return ESP_OK; }
+const char *config_ap_password(void) { return "ABCD234567"; }
+esp_err_t config_new_pairing(uint8_t ch) { cfg.radio_channel = ch; pairings++; return ESP_OK; }
+esp_err_t config_join(const char *code)
+{
+    uint8_t key[PAIR_KEY_LEN], ch;
+    if (!pair_decode(code, key, &ch)) return ESP_ERR_INVALID_ARG;
+    snprintf(joined_code, sizeof(joined_code), "%s", code);
+    joins++;
+    return ESP_OK;
+}
+esp_err_t config_set_threshold(uint8_t pct) { cfg.threshold = pct; return ESP_OK; }
+esp_err_t config_save_blob(const char *k, const void *d, size_t n)
+{ size_t i = blob_find(k, true); assert(n <= sizeof(blobs[i].data)); memcpy(blobs[i].data, d, n); blobs[i].len = n; return ESP_OK; }
 esp_err_t config_load_blob(const char *k, void *d, size_t *n)
-{ (void)k; if (!stored_len) return ESP_FAIL; memcpy(d, stored, stored_len); *n = stored_len; return ESP_OK; }
+{
+    size_t i = blob_find(k, false);
+    if (!blobs[i].len || blobs[i].len > *n) return ESP_FAIL;
+    memcpy(d, blobs[i].data, blobs[i].len);
+    *n = blobs[i].len;
+    return ESP_OK;
+}
+void hub_set_threshold(int pct) { threshold_set = pct; }
+void radio_status(radio_status_t *o) { memset(o, 0, sizeof(*o)); }
+void web_add_firmware(cJSON *j) { cJSON_AddStringToObject(j, "slot", "ota_0"); }
+bool web_ota_key_id(char out[17]) { snprintf(out, 17, "0123456789abcdef"); return true; }
 
 bool net_connected(void) { return true; }
 const char *net_error_text(void) { return NULL; }
@@ -182,6 +214,54 @@ int main(void)
     assert(!json_shallow(deep) && json_shallow("{\"a\":\"[[[[[[[[[[\"}"));
     assert(status(call(HTTP_POST, "/api/login", deep, NULL, 1)) != 200);
     puts("environment storage and JSON depth ok");
+
+    /* pairing, threshold and firmware routes */
+    cfg.role = CV_ROLE_GATEWAY;
+    cfg.radio_channel = 76;
+    for (int i = 0; i < 16; i++) cfg.radio_key[i] = i * 7 + 1;
+    r = call(HTTP_GET, "/api/pair", NULL, sid, 0);
+    assert(strstr(r->out, "\"code\":\"") && strstr(r->out, "ABCD234567"));
+    char code[PAIR_CODE_LEN], body[96];
+    pair_encode(cfg.radio_key, 76, code);
+    assert(strstr(r->out, code));
+    assert(status(call(HTTP_POST, "/api/pair", "{\"channel\":90}", sid, 1)) == 400 && pairings == 0);
+    assert(status(call(HTTP_POST, "/api/pair", "{\"channel\":40}", sid, 0)) == 403 && pairings == 0);
+    assert(status(call(HTTP_POST, "/api/pair", "{\"channel\":40}", sid, 1)) == 200 && pairings == 1);
+    cfg.role = CV_ROLE_NODE;
+    assert(strstr(call(HTTP_GET, "/api/pair", NULL, sid, 0)->out, "\"code\"") == NULL);   /* a node never reveals a code */
+    assert(status(call(HTTP_POST, "/api/pair", "{\"code\":\"AAAAAA-AAAAAA-AAAAAA-AAAAAA-AAAAA\"}", sid, 1)) == 400 && joins == 0);
+    snprintf(body, sizeof(body), "{\"code\":\"%s\"}", code);
+    assert(status(call(HTTP_POST, "/api/pair", body, sid, 1)) == 200 && joins == 1 && !strcmp(joined_code, code));
+    cfg.role = CV_ROLE_GATEWAY;
+    assert(status(call(HTTP_POST, "/api/settings", "{\"threshold\":10}", sid, 1)) == 400 && threshold_set == 0);
+    assert(status(call(HTTP_POST, "/api/settings", "{\"threshold\":\"150\"}", sid, 1)) == 400);
+    assert(status(call(HTTP_POST, "/api/settings", "{\"threshold\":150}", sid, 1)) == 200 && threshold_set == 150 && cfg.threshold == 150);
+    static const char *const BAD[] = { "http://example.org/m.json", "https://", "https:///x", "https://a b", "https://a;b",
+                                       "https://a\\r\\nSet-Cookie:x", "javascript:alert(1)" };
+    for (size_t i = 0; i < sizeof(BAD) / sizeof(*BAD); i++) {
+        char bad[128];
+        snprintf(bad, sizeof(bad), "{\"manifestUrl\":\"%s\"}", BAD[i]);
+        assert(status(call(HTTP_POST, "/api/firmware", bad, sid, 1)) == 400);
+    }
+    char origin[200];
+    web_manifest_origin(origin, sizeof(origin));
+    assert(!origin[0]);
+    assert(status(call(HTTP_POST, "/api/firmware", "{\"manifestUrl\":\"https://example.org/r/manifest.json?x=1\"}", sid, 1)) == 200);
+    web_manifest_origin(origin, sizeof(origin));
+    assert(!strcmp(origin, "https://example.org"));
+    for (int i = 0; i < FWLOG_MAX + 3; i++) fwlog_add("2.0.0", "ota_1", FW_REJECTED, "ujian", i);
+    fwlog_add("2.0.1", "ota_1", FW_PENDING, "", 99);
+    fwlog_boot("ota_0");                                  /* came back on the old slot */
+    r = call(HTTP_GET, "/api/firmware", NULL, sid, 0);
+    assert(strstr(r->out, "\"signatureRequired\":true") && strstr(r->out, "\"rolledback\"") && strstr(r->out, "example.org"));
+    fw_entry_t entries[FWLOG_MAX];
+    assert(fwlog_read(entries) == FWLOG_MAX && entries[FWLOG_MAX - 1].result == FW_ROLLED_BACK);
+    fwlog_add("2.0.2", "ota_1", FW_PENDING, "", 100);
+    fwlog_boot("ota_1");
+    fwlog_confirm("ota_1");
+    assert(fwlog_read(entries) == FWLOG_MAX && entries[FWLOG_MAX - 1].result == FW_CONFIRMED);
+    assert(status(call(HTTP_POST, "/api/firmware", "{\"manifestUrl\":\"\"}", sid, 1)) == 200);
+    puts("pairing, settings and firmware routes ok");
 
     call(HTTP_POST, "/api/logout", NULL, sid, 1);
     assert(status(call(HTTP_GET, "/api/system", NULL, sid, 0)) == 401);

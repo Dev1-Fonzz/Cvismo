@@ -56,6 +56,8 @@ typedef struct {
     int moving_s, changed_s, change_s, human_s;
     dsp_entity_t entity;
     bool auto_saved;           /* a new baseline is waiting to be stored */
+    float strict;              /* detection threshold factor; 0 means 1 (default) */
+    uint32_t outliers;         /* frames refused as physically implausible */
     /* outputs, refreshed once per second */
     float fluct[DSP_GROUPS], rate_hz, selectivity;
     float motion, deviation, atten_db, breath_bpm, breath_conf, rssi;
@@ -71,3 +73,10 @@ bool dsp_feed(dsp_t *d, int64_t t_us, int rssi, const float amp[DSP_SUBCARRIERS]
               const float phase[DSP_SUBCARRIERS]);
 void dsp_calibrate(dsp_t *d, int seconds);   /* forced calibration, used by tests */
 bool dsp_breathing(const float *x, int n, float rate_hz, float *bpm, float *conf);
+
+/* Explainable scores, 0-100. loss = share of frames dropped or rejected, percent. */
+int dsp_quality_score(float fps, int rssi, float loss);
+/* motion relative to the detection threshold: 1.0 is exactly at it. */
+float dsp_anomaly(float motion, float noise, float strict);
+/* How much to trust the present / absent decision: reading quality and distance from the threshold. */
+int dsp_certainty(float motion, float noise, float strict, int quality);

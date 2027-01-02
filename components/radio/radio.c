@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: MIT */
 #include "radio.h"
 #include <math.h>
+#include <string.h>
 #include "config.h"
 #include "hub.h"
 #include "nrf24.h"
 #include "packet.h"
+#include "replay.h"
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "mbedtls/md.h"
@@ -12,6 +14,7 @@
 #include "freertos/task.h"
 
 static volatile bool s_ready, s_gateway;
+static volatile uint32_t s_refused, s_sent, s_send_failed;
 static float s_occupancy[NRF24_CHANNELS];
 static uint32_t s_sweeps;
 static radio_node_t s_nodes[RADIO_NODES];
@@ -50,8 +53,18 @@ static void mac_fn(const uint8_t *data, size_t len, uint8_t out[32])
                     config_get()->radio_key, 32, data, len, out);
 }
 
+static bool save_floors(const uint32_t floor[REPLAY_SLOTS])
+{
+    return config_save_blob("replay", floor, REPLAY_SLOTS * sizeof(uint32_t)) == ESP_OK;
+}
+
 static void gateway_task(void *arg)
 {
+    static replay_t guard;
+    uint32_t stored[REPLAY_SLOTS] = {0};
+    size_t len = sizeof(stored);
+    if (config_load_blob("replay", stored, &len) != ESP_OK || len != sizeof(stored)) memset(stored, 0, sizeof(stored));
+    replay_init(&guard, stored, save_floors);
     static uint32_t last_seq[HUB_LINKS];
     uint8_t raw[PKT_SIZE];
     for (int tick = 0;; tick++) {
@@ -59,7 +72,7 @@ static void gateway_task(void *arg)
         while (nrf24_receive(raw)) {
             pkt_report_t r;
             if (!pkt_decode(raw, mac_fn, &r) || r.node_id < 1 || r.node_id >= HUB_LINKS) continue;
-            if (r.seq <= last_seq[r.node_id]) continue;   /* replay or duplicate */
+            if (!replay_accept(&guard, r.node_id, r.seq)) { s_refused++; continue; }
             radio_node_t *n = &s_nodes[r.node_id];
             /* The high half of seq is the boot count: only count gaps within one boot. */
             if (last_seq[r.node_id] >> 16 == r.seq >> 16) n->lost += r.seq - last_seq[r.node_id] - 1;
@@ -91,7 +104,10 @@ static void node_task(void *arg)
     for (;;) {
         hub_get_links(links);
         const hub_link_t *l = &links[0];
-        if (l->seen) {
+        if ((seq & 0xffff) == 0xffff) {       /* counter space used up: take a new one */
+            if (config_next_counter() == ESP_OK) seq = (uint32_t)cfg->boot_count << 16;
+        }
+        if (l->seen && config_counter_ok() && (seq & 0xffff) != 0xffff) {
             pkt_report_t r = {
                 .node_id = cfg->node_id, .seq = ++seq, .activity = l->activity, .entity = l->entity,
                 .flags = (l->presence ? 1 : 0) | (l->fall ? 2 : 0) | (l->calibrated ? 4 : 0),
@@ -104,7 +120,11 @@ static void node_task(void *arg)
             hub_get_quality(&q);
             r.fps = fminf(q.fps, 255);
             pkt_encode(&r, mac_fn, raw);
-            if (!nrf24_send(raw) && failed < 255) failed++;
+            if (nrf24_send(raw)) s_sent++;
+            else {
+                s_send_failed++;
+                if (failed < 255) failed++;
+            }
             retries = nrf24_retries();
         }
         /* Jitter keeps several nodes from colliding repeatedly. */
@@ -112,10 +132,18 @@ static void node_task(void *arg)
     }
 }
 
+void radio_status(radio_status_t *out)
+{
+    *out = (radio_status_t){ .ready = s_ready, .channel = config_get()->radio_channel,
+                             .refused = s_refused, .sent = s_sent, .failed = s_send_failed };
+}
+
 void radio_start(bool gateway)
 {
     s_gateway = gateway;
+    nrf24_set_channel(config_get()->radio_channel);
     s_ready = nrf24_init(gateway);
+    if (s_ready && !gateway && !config_get()->paired) return;   /* nothing to send with */
     if (s_ready) xTaskCreate(gateway ? gateway_task : node_task, "radio", 4096, NULL, 4, NULL);
 }
 

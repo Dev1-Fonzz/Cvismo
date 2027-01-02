@@ -366,7 +366,143 @@ Fail rosak, firmware lama dikekalkan|Damaged file, old firmware kept
 Rangkaian tidak dijumpai. Semak nama WiFi; mesti 2.4 GHz.|Network not found. Check the name; it must be 2.4 GHz.
 Kata laluan WiFi ditolak oleh router.|The router rejected the WiFi password.
 Rakaman akan dihentikan. Tukar bahasa?|Recording will stop. Change language?
-Pelayar menyekat storan|The browser is blocking storage`.split('\n').forEach((line) => { const [ms, en] = line.split('|'); EN[ms] = en; });
+Pelayar menyekat storan|The browser is blocking storage
+Kod pasangan daripada peranti utama|Pairing code from the main device
+Kecerdasan isyarat|Signal intelligence
+Had pengesanan (100% = asal)|Detection threshold (100% = default)
+Simpan had|Save threshold
+Simulasi|Simulation
+Perspektif|Perspective
+SIMULASI.|SIMULATION.
+Warna lantai ialah anggaran RSSI daripada router mengikut jarak dan halangan yang anda lukis. Bukan ukuran.|Floor colour is RSSI estimated from the router, distance and the obstacles you drew. Not a measurement.
+-90 dBm|-90 dBm
+-35 dBm|-35 dBm
+ukuran langsung|live measurement
+anggaran dikira|calculated estimate
+model geometri|geometric model
+simulasi|simulation
+main semula|replay
+Lantai|Floor
+Siling|Ceiling
+Putar -15|Rotate -15
+Putar +15|Rotate +15
+Kecilkan|Scale down
+Besarkan|Scale up
+Radio dan pasangan|Radio and pairing
+Tunjuk kod pasangan|Show pairing code
+Saluran radio (0-83)|Radio channel (0-83)
+Jana kunci baharu|Create new key
+Pasangkan nod|Pair node
+Sejarah sambungan nod|Node connection history
+Eksperimen|Experiment
+Eksperimen aktif|Active experiment
+Nama eksperimen|Experiment name
+Catatan: susunan, jarak, tujuan|Notes: layout, distances, purpose
+Cipta baharu|Create new
+Set data|Dataset
+Sandarkan semua|Back up everything
+Pulihkan set data|Restore dataset
+Pustaka sesi|Session library
+Tapis mengikut eksperimen|Filter by experiment
+Butiran sesi|Session details
+Catatan|Notes
+Simpan butiran|Save details
+Build ini tidak mempunyai kunci awam: firmware tanpa tandatangan akan diterima. Guna keluaran bertandatangan.|This build has no public key: unsigned firmware will be accepted. Use a signed release.
+Firmware semasa|Current firmware
+Muat naik fail|Upload a file
+Pilih cvismo-ota (.bin)|Choose cvismo-ota (.bin)
+Belum ada fail dipilih|No file chosen yet
+Benarkan turun versi|Allow downgrade
+Pasang|Install
+Kemas kini dalam talian|Online update
+Alamat manifest keluaran (https)|Release manifest address (https)
+Simpan alamat|Save address
+Semak versi|Check version
+Muat turun dan pasang|Download and install
+Firmware nod|Node firmware
+Setiap nod dikemas kini melalui dashboardnya sendiri di WiFi. nRF24 tidak boleh menulis firmware.|Each node is updated through its own dashboard over WiFi. nRF24 cannot write firmware.
+Sejarah pemasangan|Installation history
+Imbasan mengganggu CSI selama beberapa saat.|A scan interrupts CSI for a few seconds.
+Akses peranti|Device access
+Kata laluan hotspot persediaan dan pemulihan peranti ini:|Setup and recovery hotspot password of this device:
+Tunjuk|Show
+Penggunaan storan|Storage usage
+https://|https://
+Eksperimen tidak dapat disimpan dalam pelayar. Muat turun sandaran.|Experiments could not be saved in the browser. Download a backup.
+sesi|sessions
+Beri nama eksperimen|Name the experiment
+Had eksperimen dicapai|Experiment limit reached
+Padam eksperimen? Sesi dikekalkan.|Delete the experiment? Sessions are kept.
+Beri nama sesi|Name the session
+Fail terlalu besar (maksimum 40 MB)|File too large (40 MB at most)
+Memulihkan|Restoring
+sesi dipulihkan|sessions restored
+dilangkau|skipped
+Versi semasa|Current version
+Tandatangan|Signature
+ID kunci|Key ID
+Saiz maksimum|Maximum size
+Versi gagal terakhir|Last failed version
+Buka dashboard nod|Open node dashboard
+Versi|Version
+lebih lama daripada versi semasa|older than the current version
+Peranti dimulakan semula. Menunggu...|Device is restarting. Waiting...
+Peranti kembali. Log masuk semula dan semak sejarah pemasangan.|Device is back. Sign in again and check the installation history.
+Peranti tidak kembali dalam 90 saat. Lihat panduan pemulihan.|Device did not return within 90 seconds. See the recovery guide.
+Versi lebih lama. Tandakan benarkan turun versi jika sengaja.|Older version. Tick allow downgrade if intended.
+Menghantar|Sending
+Peranti menyemak dan menulis...|Device is checking and writing...
+Tetapkan alamat manifest keluaran dahulu.|Set the release manifest address first.
+Menyemak...|Checking...
+Manifest tidak dapat dicapai. Telefon perlukan Internet.|Manifest unreachable. The phone needs Internet.
+Manifest tidak sah|Invalid manifest
+Tersedia|Available
+kemas kini tersedia|update available
+sudah terkini|up to date
+bertandatangan|signed
+tanpa tandatangan|unsigned
+Wajib|Required
+Tidak disemak|Not checked
+Menunggu pengesahan|Awaiting confirmation
+Berjaya|Succeeded
+Ditolak|Rejected
+Dipulihkan (gagal but)|Rolled back (boot failed)
+Keputusan|Result
+Sebab|Reason
+Belum ada sejarah pemasangan|No installation history yet
+Tiada nod dikesan|No node detected
+Memuat turun...|Downloading...
+Muat turun gagal|Download failed
+SHA-256 tidak sepadan. Fail dibuang.|SHA-256 mismatch. File discarded.
+SHA-256 sepadan|SHA-256 matches
+daripada had|of the limit
+Skor kualiti isyarat|Signal quality score
+Perubahan berbanding had|Change relative to threshold
+Keyakinan keputusan|Decision certainty
+Lonjakan mustahil ditolak|Implausible spikes rejected
+Storan tetapan|Settings storage
+But sebab: kuasa / perisian / ralat / watchdog / voltan|Boots by cause: power / software / crash / watchdog / brownout
+Status|Status
+Saluran radio|Radio channel
+Paket dihantar / gagal|Packets sent / failed
+Paket ditolak (main semula)|Packets refused (replay)
+Nilai di luar julat|Value out of range
+Semua nod perlu dipasangkan semula. Teruskan?|All nodes must be paired again. Continue?
+Masukkan kod pasangan daripada peranti utama|Enter the pairing code from the main device
+Eksperimen tidak dijumpai|Experiment not found
+Tiada eksperimen|No experiment
+Semua sesi|All sessions
+Butiran|Details
+Nod disambung|Node online
+Nod terputus|Node offline
+Kod pasangan tidak sah|Invalid pairing code
+Nilai ambang di luar julat|Threshold out of range
+Alamat mesti bermula dengan https://|The address must start with https://
+Tandatangan firmware tidak sah atau tiada|Firmware signature is invalid or missing
+Firmware baharu tidak bertahan; versi lama dipulihkan|The new firmware did not stay up; the old version was restored
+Firmware|Firmware
+Peranti sudah disediakan|The device is already set up
+Semak semula input (kata laluan minimum 8 aksara)|Check the input (passwords need at least 8 characters)`.split('\n').forEach((line) => { const [ms, en] = line.split('|'); EN[ms] = en; });
 
 let language = 'ms';
 try { language = localStorage.getItem('cvismo.lang') === 'en' ? 'en' : 'ms'; } catch (e) { /* storage blocked */ }

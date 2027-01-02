@@ -42,6 +42,15 @@ static uint32_t s_seq, s_dropped, s_rejected;
 static int64_t s_last_frame_us, s_saved_us;
 #define SAVE_EVERY_US (600LL * 1000000)     /* spare the flash */
 
+static bool s_online[HUB_LINKS];
+
+static void push_event(uint32_t now, int node, int type)
+{
+    s_events[s_event_head] = (hub_event_t){ now, node, type };
+    s_event_head = (s_event_head + 1) % HUB_EVENTS;
+    if (s_event_count < HUB_EVENTS) s_event_count++;
+}
+
 /* Call with the lock held: counts one sample per second into hourly buckets. */
 static void count_second(void)
 {
@@ -53,6 +62,12 @@ static void count_second(void)
     if (s_hour_id[slot] != hour) {
         s_hour_id[slot] = hour;
         s_hour_seen[slot] = s_hour_present[slot] = 0;
+    }
+    for (int i = 1; i < HUB_LINKS; i++) {
+        if (s_online[i] && now - s_links[i].updated_us / 1000000 > 10) {
+            s_online[i] = false;
+            push_event(now, i, 4);
+        }
     }
     bool present = false;
     for (int i = 0; i < HUB_LINKS; i++)
@@ -68,11 +83,19 @@ void hub_init(void)
 {
     s_lock = xSemaphoreCreateMutex();
     dsp_init(&s_dsp);
+    s_dsp.strict = config_get()->threshold / 100.0f;
     size_t len = sizeof(s_dsp.base);
     if (config_load_blob("base", &s_dsp.base, &len) != ESP_OK || len != sizeof(s_dsp.base)
         || s_dsp.base.version != DSP_BASE_VERSION) {
         memset(&s_dsp.base, 0, sizeof(s_dsp.base));
     }
+}
+
+void hub_set_threshold(int percent)
+{
+    LOCK();
+    s_dsp.strict = percent / 100.0f;
+    UNLOCK();
 }
 
 void hub_feed(int64_t t_us, int rssi, int noise_floor, const uint8_t iq[HUB_IQ], bool first_invalid)
@@ -96,6 +119,8 @@ void hub_feed(int64_t t_us, int rssi, int noise_floor, const uint8_t iq[HUB_IQ],
     s_noise = noise_floor;
     bool was_forced = s_dsp.calib_left > 0;
     if (dsp_feed(&s_dsp, t_us, rssi, amp, phase)) {
+        const float loss = s_seq ? 100.0f * (s_dropped + s_rejected + s_dsp.outliers) / (s_seq + s_dropped + s_rejected) : 0;
+        const int quality = dsp_quality_score(s_dsp.fps, rssi, loss);
         /* A user calibration is stored at once; automatic ones at most every 10 minutes. */
         bool forced_done = was_forced && s_dsp.calib_left == 0;
         save_base = forced_done || (s_dsp.auto_saved && (!s_saved_us || t_us - s_saved_us >= SAVE_EVERY_US));
@@ -108,6 +133,8 @@ void hub_feed(int64_t t_us, int rssi, int noise_floor, const uint8_t iq[HUB_IQ],
             .calibrated = s_dsp.base.valid, .activity = s_dsp.activity, .entity = s_dsp.entity,
             .motion = s_dsp.motion, .bpm = s_dsp.breath_bpm, .conf = s_dsp.breath_conf,
             .noise = s_dsp.base.valid ? s_dsp.base.noise : 0, .atten_db = s_dsp.atten_db, .rssi = s_dsp.rssi, .updated_us = esp_timer_get_time(),
+            .anomaly = s_dsp.base.valid ? dsp_anomaly(s_dsp.motion, s_dsp.base.noise, s_dsp.strict) : 0,
+            .certainty = s_dsp.base.valid ? dsp_certainty(s_dsp.motion, s_dsp.base.noise, s_dsp.strict, quality) : 0,
         };
         note_events(0, s_dsp.presence, s_dsp.fall_suspected);
         s_snr = rssi - noise_floor;
@@ -127,6 +154,10 @@ void hub_remote(int node_id, const hub_link_t *link)
     s_links[node_id].seen = true;
     s_links[node_id].updated_us = esp_timer_get_time();
     note_events(node_id, link->presence, link->fall);
+    if (!s_online[node_id]) {
+        s_online[node_id] = true;
+        push_event(s_links[node_id].updated_us / 1000000, node_id, 3);
+    }
     UNLOCK();
 }
 
@@ -203,7 +234,9 @@ void hub_get_quality(hub_quality_t *q)
     LOCK();
     int age = s_last_frame_us ? (esp_timer_get_time() - s_last_frame_us) / 1000 : -1;
     *q = (hub_quality_t){ .fps = s_dsp.fps, .rssi = s_rssi, .noise = s_noise, .age_ms = age,
-                          .frames = s_seq, .dropped = s_dropped, .rejected = s_rejected };
+                          .frames = s_seq, .dropped = s_dropped, .rejected = s_rejected, .outliers = s_dsp.outliers };
+    const uint32_t bad = s_dropped + s_rejected + s_dsp.outliers, all = s_seq + s_dropped + s_rejected;
+    if (age >= 0 && age <= 3000) q->score = dsp_quality_score(s_dsp.fps, s_rssi, all ? 100.0f * bad / all : 0);
     UNLOCK();
     if (age < 0 || age > 3000) q->level = 0;
     else if (q->rssi < -75 || (q->fps > 0 && q->fps < 8)) q->level = 1;

@@ -18,7 +18,11 @@ void dsp_restart(dsp_t *d, bool keep_baseline)
 {
     dsp_baseline_t base = d->base;
     int calib = d->calib_left;
+    float strict = d->strict;
+    uint32_t outliers = d->outliers;
     memset(d, 0, sizeof(*d));
+    d->strict = strict;
+    d->outliers = outliers;
     if (keep_baseline) d->base = base;
     if (calib) dsp_calibrate(d, calib / DSP_RATE_HZ);
 }
@@ -309,9 +313,10 @@ static void analyse(dsp_t *d)
         if (d->sec_count < DSP_QUIET_WIN) d->sec_count++;
     }
     float noise = d->base.noise > 0.004f ? d->base.noise : 0.004f;
+    const float k = d->strict > 0 ? d->strict : 1;
     /* Too few frames: better to say nothing than to guess. */
     bool starved = d->fps > 0 && d->fps < 8;
-    d->moving_s = !starved && d->base.valid && d->motion > noise * 1.35f ? d->moving_s + 1 : 0;
+    d->moving_s = !starved && d->base.valid && d->motion > noise * 1.35f * k ? d->moving_s + 1 : 0;
     bool moving = d->moving_s >= 2;
 
     d->breath_bpm = 0;
@@ -335,12 +340,12 @@ static void analyse(dsp_t *d)
     }
 
     bool differs = d->base.valid
-                   && (d->deviation > fmaxf(0.02f, noise * 0.6f) || fabsf(d->atten_db) > 3.0f);
+                   && (d->deviation > fmaxf(0.02f, noise * 0.6f) * k || fabsf(d->atten_db) > 3.0f * k);
     d->changed_s = differs ? d->changed_s + 1 : 0;
     bool changed = d->changed_s >= 3;
 
     bool rhythm = moving && d->count >= DSP_HISTORY && d->motion < noise * 9.0f && machine_rhythm(d);
-    bool body = d->breath_bpm > 0 || (moving && !rhythm && d->motion > noise * 2.0f);
+    bool body = d->breath_bpm > 0 || (moving && !rhythm && d->motion > noise * 2.0f * k);
     if (body) d->human_s = 30;
     else if (d->human_s > 0) d->human_s--;
 
@@ -355,7 +360,7 @@ static void analyse(dsp_t *d)
     /* A fan or a moved chair is not a person. */
     d->presence = d->entity == ENT_HUMAN || d->entity == ENT_UNKNOWN;
     if (!d->presence) d->activity = ACT_EMPTY;
-    else if (d->motion > noise * 2.5f) d->activity = ACT_WALKING;
+    else if (d->motion > noise * 2.5f * k) d->activity = ACT_WALKING;
     else if (moving) d->activity = ACT_SLOW;
     else d->activity = ACT_STILL;
 
@@ -431,6 +436,11 @@ bool dsp_feed(dsp_t *d, int64_t t_us, int rssi, const float amp[DSP_SUBCARRIERS]
     }
     mean /= used;
     if (mean < 0.5f) return false;
+    /* No real subcarrier is four times the frame average: a corrupted frame. */
+    for (int i = 2; i < DSP_SUBCARRIERS; i++) {
+        if (i > 26 && i < 38) continue;
+        if (!(amp[i] <= mean * 4.0f)) { d->outliers++; return false; }
+    }
 
     bool produced = false;
     if (d->acc_n && t_us - d->bin_start_us >= 1000000 / DSP_RATE_HZ) {
@@ -482,3 +492,24 @@ bool dsp_feed(dsp_t *d, int64_t t_us, int rssi, const float amp[DSP_SUBCARRIERS]
     return produced;
 }
 
+
+static float unit(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+int dsp_quality_score(float fps, int rssi, float loss)
+{
+    if (fps <= 0) return 0;
+    return (int)(50 * unit(fps / 20) + 35 * unit((rssi + 85) / 30.0f) + 15 * unit(1 - loss / 20) + 0.5f);
+}
+
+float dsp_anomaly(float motion, float noise, float strict)
+{
+    if (noise <= 0) return 0;
+    float n = noise > 0.004f ? noise : 0.004f;
+    return motion / (n * 1.35f * (strict > 0 ? strict : 1));
+}
+
+int dsp_certainty(float motion, float noise, float strict, int quality)
+{
+    if (noise <= 0) return 0;
+    return (int)(quality * (0.5f + 0.5f * unit(fabsf(dsp_anomaly(motion, noise, strict) - 1))) + 0.5f);
+}

@@ -77,4 +77,38 @@ broken.frames[3].iq = 'f'.repeat(256);
 assert(M.fromFile(JSON.stringify(broken), 'f').problems.some((p) => p.kind === 'checksum'));
 assert(M.fromFile(M.toJsonl(session) + 'junk\n', 'f').problems.some((p) => p.kind === 'invalid'));
 assert(M.toCsv(session, A.parse, A.SUB).split('\n')[1].includes('"\'=HYPERLINK(""x"")"'));
+/* firmware file checks and the propagation simulation */
+{
+  const Fw = require('../components/web/www/fw.js'), crypto = require('crypto');
+  for (const n of [0, 1, 55, 56, 63, 64, 65, 1000, 70001]) {
+    const data = new Uint8Array(crypto.randomBytes(n));
+    assert.strictEqual(Fw.sha256(data), crypto.createHash('sha256').update(data).digest('hex'), 'sha256 ' + n);
+  }
+  const image = new Uint8Array(512);
+  const view = new DataView(image.buffer);
+  image[0] = 0xE9;
+  view.setUint32(32, 0xABCD5432, true);
+  image.set(Buffer.from('2.0.0'), 48);
+  image.set(Buffer.from('cvismo'), 80);
+  assert.deepStrictEqual([Fw.parseImage(image).version, Fw.parseImage(image).compatible, Fw.parseImage(image).signed], ['2.0.0', true, false]);
+  image.set(Buffer.from('CVS1'), 508);
+  assert.ok(Fw.parseImage(image).signed);
+  view.setUint16(12, 9, true);                          /* another chip */
+  assert.ok(!Fw.parseImage(image).compatible);
+  assert.strictEqual(Fw.parseImage(new Uint8Array(512)), null);
+  assert.strictEqual(Fw.parseImage(new Uint8Array(10)), null);
+  for (const [a, b, want] of [['2.0.0', '2.0.0', 0], ['1.9.9', '2.0.0', -1], ['2.10.0', '2.9.0', 1], ['2.0.0-rc1', '2.0.0', -1], ['2.0.0-rc2', '2.0.0-rc1', 1]])
+    assert.strictEqual(Fw.compareVersions(a, b), want, a + ' ' + b);
+  const manifest = {schema: 1, project: 'cvismo', chip: 'esp32', version: '2.1.0', url: 'https://example.org/f.bin', size: 1000, sha256: 'a'.repeat(64), notes: 'x'};
+  assert.ok(Fw.parseManifest(manifest));
+  for (const bad of [{url: 'http://example.org/f.bin'}, {chip: 'esp32s3'}, {size: 0x200000}, {sha256: 'zz'}, {version: 'latest'}, {schema: 2}])
+    assert.strictEqual(Fw.parseManifest({...manifest, ...bad}), null, JSON.stringify(bad));
+
+  const env = M.defaultEnv(), router = env.objects[0];
+  const clear = M.predictRssi(env, router, [3, 0.8, 0.4]);
+  assert.ok(M.predictRssi(env, router, [2, 0.8, 0.4]) > clear, 'closer is stronger');
+  env.objects.push({id: 9, type: 'metal', name: 'm', node: 0, x: 1.5, y: 0, z: 0.4, w: 0.1, h: 2, d: 1, ry: 0});
+  assert.ok(Math.abs(clear - M.predictRssi(env, router, [3, 0.8, 0.4]) - M.WALL_DB.metal) < 1e-9, 'one metal object');
+  console.log('firmware file checks and simulation model ok');
+}
 console.log('room geometry and recording formats ok');

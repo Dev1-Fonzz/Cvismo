@@ -13,7 +13,8 @@
 #define PIN_MOSI GPIO_NUM_23
 #define PIN_CSN  GPIO_NUM_5
 #define PIN_CE   GPIO_NUM_4
-#define RF_CHANNEL 76   /* 2476 MHz: inside the ISM band, above Wi-Fi channel 11 */
+static uint8_t s_channel = 76;   /* 2476 MHz by default */
+#define RF_CHANNEL s_channel
 
 static spi_device_handle_t s_spi;
 static const uint8_t ADDRESS[5] = {'C', 'v', 'i', 's', '1'};
@@ -37,6 +38,8 @@ static uint8_t read_reg(uint8_t reg)
     command(reg, NULL, &v, 1);
     return v;
 }
+
+void nrf24_set_channel(uint8_t channel) { s_channel = channel <= 83 ? channel : 76; }
 
 bool nrf24_init(bool receiver)
 {
