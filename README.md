@@ -4,6 +4,40 @@ Platform sumber terbuka (MIT) untuk sensing dan eksperimen isyarat WiFi CSI pada
 
 > Status: **NOT READY** sebagai keluaran stabil. Ujian host, pelayar dan emulator lulus, tetapi firmware belum dijalankan pada perkakasan sebenar dan ketepatan pengesanan belum diukur. Lihat [laporan ujian](docs/TEST_REPORT.md).
 
+## Apa itu Cvismo
+
+Apabila orang bergerak, isyarat WiFi antara router dan ESP32 berubah. Cvismo membaca perubahan itu (CSI) dan memaparkannya dalam pelayar telefon atau komputer. Tiada kamera dan tiada mikrofon.
+
+## Paparan
+
+Gambar di bawah ialah dashboard sebenar yang dijalankan dengan **data contoh** (server tiruan dan rakaman CSI untuk ujian), bukan ukuran daripada peranti anda.
+
+### Ringkasan
+
+![Ringkasan: status pengesanan, kualiti isyarat dan kehadiran 24 jam](docs/images/ringkasan.png)
+
+### Sandbox 3D
+
+![Sandbox 3D: bilik, dinding, perabot, router dan ESP32](docs/images/sandbox-3d.png)
+
+### Makmal Isyarat
+
+![Makmal Isyarat: amplitud, fasa dan air terjun CSI](docs/images/makmal-isyarat.png)
+
+### Pusat Firmware
+
+![Pusat Firmware: versi semasa, muat naik dan kemas kini dalam talian](docs/images/pusat-firmware.png)
+
+### Di telefon
+
+<img src="docs/images/telefon.png" alt="Dashboard pada skrin telefon" width="300">
+
+## Yang anda perlukan
+
+- Satu board ESP32-WROOM-32 (ESP32 klasik, flash 4 MB) dan kabel USB data.
+- Router WiFi 2.4 GHz.
+- Pilihan: nod ESP32 tambahan dengan modul nRF24L01+ ([pendawaian](docs/WIRING.md)).
+
 ## Kebolehan
 
 - CSI sebenar: amplitud, fasa, air terjun, spektrum turun naik, Doppler, profil lengah, korelasi.
